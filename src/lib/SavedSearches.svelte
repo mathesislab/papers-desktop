@@ -4,6 +4,7 @@
   // its row), update it to the filters shown, delete it.
 
   import { Menu, MenuItem, PredefinedMenuItem } from "@tauri-apps/api/menu";
+  import Bookmark from "./Bookmark.svelte";
 
   let {
     searches,
@@ -105,7 +106,7 @@
         onclick={() => onapply(search.name)}
         oncontextmenu={(e) => menu(e, search.name)}
       >
-        <span class="mark">★</span>
+        <span class="mark"><Bookmark filled size={11} /></span>
         <span class="name">{search.name}</span><span class="count">{search.count}</span>
       </button>
     {/if}
@@ -142,9 +143,9 @@
   .mark {
     flex: none;
     width: 14px;
+    display: flex;
+    justify-content: center;
     color: #d9822b;
-    font-size: 11px;
-    text-align: center;
   }
   .name {
     flex: 1;

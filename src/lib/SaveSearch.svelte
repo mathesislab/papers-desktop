@@ -1,9 +1,10 @@
 <script lang="ts">
-  // The + next to the search field of a tab: the filters shown saved under a name, typed in a field that opens
-  // under it (Enter saves, Esc or a click elsewhere closes). A ✓ when a saved search is what the tab shows, its name
-  // on hover.
+  // The bookmark next to the search field of a tab: the filters shown saved under a name, typed in a field that
+  // opens under it (Enter saves, Esc or a click elsewhere closes). Filled when a saved search is what the tab shows,
+  // its name on hover.
 
   import { tick } from "svelte";
+  import Bookmark from "./Bookmark.svelte";
 
   let {
     saved,
@@ -59,7 +60,7 @@
     class:open={naming}
     title={saved !== null ? `The saved ${noun} “${saved}”: save it under another name…` : `Save this ${noun}…`}
     aria-label="Save this {noun}"
-    onclick={() => (naming ? (naming = false) : open())}>{saved !== null ? "✓" : "+"}</button
+    onclick={() => (naming ? (naming = false) : open())}><Bookmark filled={saved !== null} /></button
   >
   {#if naming}
     <button class="backdrop" aria-label="Close" onclick={() => (naming = false)}></button>
@@ -94,7 +95,9 @@
     border-radius: 7px;
     background: none;
     color: var(--muted);
-    font-size: 14px;
+  }
+  .save-button :global(svg) {
+    margin: auto;
   }
   .save-button.on {
     color: var(--tint, var(--accent));
