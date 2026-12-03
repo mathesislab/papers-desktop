@@ -454,7 +454,7 @@
 {/snippet}
 
 <!-- the library stays, hidden behind the feeds: its selection, scroll and edit are there when it comes back -->
-<LibraryView bind:this={library} bind:layout beside={libraryBeside} {tabs} onshow={showTab} />
+<LibraryView bind:this={library} bind:layout beside={libraryBeside} {tabs} {history} onshow={showTab} />
 {#if shownTabs.feeds && layout.tab === "feeds"}
   <FeedsView bind:this={feeds} bind:filters={layout.feeds.filters} bind:columns={layout.feeds.columns} bind:look={layout.feeds.look} bind:shown={layout.feeds.shown} />
 {:else if shownTabs.search && layout.tab === "search"}

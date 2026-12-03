@@ -13,7 +13,8 @@
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import { commands } from "$lib/commands";
   import { label, mac, matches, type Shortcut } from "$lib/keys";
-  import type { Layout } from "$lib/layout";
+  import type { Layout, Tab } from "$lib/layout";
+  import { afterClose, paperAfterClose, type History, type Place } from "$lib/navigation";
   import { renameTagFilter } from "$lib/query";
   import { foldTag, isStarred, movedTag, sameTag, STARRED } from "$lib/tags";
   import * as cite from "$lib/cite";
@@ -48,7 +49,6 @@
     openedMessage,
     transferMessage,
   } from "$lib/library/selection";
-  import { closed, initial, seen, type Seen } from "$lib/library/history";
   import { modalOpen } from "$lib/library/modal.svelte";
   import LookSwitch from "$lib/list/LookSwitch.svelte";
   import { nextAfter, stepped } from "$lib/list/order";
@@ -110,6 +110,7 @@
     layout = $bindable(),
     beside,
     tabs,
+    history,
     onshow,
   }: {
     /** the layout of the window, which the library changes and the window keeps; its tab in front says whether the
@@ -119,9 +120,11 @@
     beside: boolean;
     /** the switch of the tabs of the window, at the start of the toolbar */
     tabs: Snippet;
-    /** the Library or the Papers tab to the front: a paper opened (from the list, the panel, the Feeds tab), the
-     *  last one closed, a paper shown in the library */
-    onshow: (tab: "library" | "papers") => void;
+    /** the window's back and forward (navigation.ts): where closing the PDF in front goes */
+    history: History;
+    /** a tab to the front: the Papers tab, a paper opened (from the list, the panel, the Feeds tab); the Library tab,
+     *  a paper shown in the library; that seen before the PDF in front, closed */
+    onshow: (tab: Tab) => void;
   } = $props();
 
   /** the paper in front: that of the Papers tab, when it is in front */
@@ -184,10 +187,8 @@
   let lastWrite: string | null = null;
   /** the BibTeX of the paper in the details, being edited */
   const editor = new Editor();
-  /** after the paper in front is closed: the view seen before it ("next"), or the library (a setting) */
-  let afterClose: "library" | "next" = "next";
-  /** the list and the papers open, in the order they were seen, the one in front first (not state: nothing draws it) */
-  let history: Seen[] = [null];
+  /** after the paper in front is closed: the place seen before it ("next"), or the library (a setting) */
+  let closeTo: "library" | "next" = "next";
   /** the saved searches of the sidebar (a setting): the filters and the order of the table */
   let savedSearches = $state<Saved[]>([]);
   /** the papers each saved search shows, by name */
@@ -340,7 +341,6 @@
   /** The library as the window opens, once its layout is loaded: the papers, the settings, the paper to open with
    *  the window ("library#ID"). */
   export async function load() {
-    history = initial(layout.open, front);
     status = await invoke<Status>("status");
     if (status.state === "ready") await loadLibrary();
     await refresh();
@@ -361,7 +361,7 @@
         saved_searches: { name: string; filters: Partial<Filters> | null; sort: unknown }[];
       };
     }>("get_settings");
-    afterClose = settings.after_close;
+    closeTo = settings.after_close;
     pinned = settings.pinned_tags;
     savedSearches = settings.saved_searches.map((s) => ({ name: s.name, filters: restored(s.filters), sort: sortOf(s.sort) }));
   }
@@ -1020,36 +1020,33 @@
   }
 
   /** A view to the front: a paper (its PDF, in the Papers tab), or the list (null, the Library tab). */
-  function toFront(view: Seen) {
+  function toFront(view: string | null) {
     if (view !== null) layout.active = view;
-    history = seen(history, view);
     onshow(view === null ? "library" : "papers");
   }
 
-  /** What is in front once the papers `ids` are closed, when the one in front is among them: the view seen before
-   *  it (a paper, or the list), or the list (the setting). */
-  function frontAfter(ids: string[]): Seen {
-    if (front === null || !ids.includes(front)) return front;
-    return afterClose === "library" ? null : closed(history, ids)[0];
+  /** Where the window goes once the papers `ids` are closed, when the one in front is among them: the place seen
+   *  before it (a PDF, the list, the Feeds or Search tab), or the list (the setting). */
+  function placeAfter(ids: string[]): Place {
+    return closeTo === "library" ? { tab: "library", paper: null } : afterClose(history, ids);
   }
 
-  /** Papers closed, or gone from the library: their tabs, pages and history go. The Papers tab keeps one of those
-   *  left in front (the one seen last); if it was in front, `frontAfter` comes there. */
+  /** Papers closed, or gone from the library: their tabs and pages go. The Papers tab keeps one of those left in
+   *  front (the one seen last); if one closed was in front, `placeAfter` comes there. */
   function closePapers(ids: string[]) {
-    const wasFront = front !== null && ids.includes(front);
-    const next = frontAfter(ids);
+    const next = front !== null && ids.includes(front) ? placeAfter(ids) : null;
+    const kept = paperAfterClose(history, ids);
     layout.open = layout.open.filter((id) => !ids.includes(id));
     for (const id of ids) delete layout.pages[id];
-    history = closed(history, ids);
-    if (layout.active !== null && ids.includes(layout.active)) {
-      layout.active = history.find((v): v is string => v !== null) ?? layout.open.at(-1) ?? null;
-    }
-    if (wasFront) toFront(next);
+    if (layout.active !== null && ids.includes(layout.active)) layout.active = kept ?? layout.open.at(-1) ?? null;
+    if (next === null) return;
+    if (next.paper !== null) layout.active = next.paper;
+    onshow(next.tab);
   }
 
   /** A paper closed: its ×, Close PDF, ⌘W. */
   async function closePaper(id: string) {
-    const next = frontAfter([id]);
+    const next = front === id ? placeAfter([id]).paper : front;
     // the edit of the paper goes with its tab
     if (!(await leave(editor.id === id ? null : (next ?? selection.focus)))) return;
     closePapers([id]);

@@ -115,18 +115,19 @@ with none (and then off, but as a place to drop rows on: below).
   opens a paper there, as do a paper opened from the panel and from the
   Feeds and Search tabs.
 - `⌘W` (and Esc out of a field) closes the paper in front, which shows what
-  was shown before it, as a browser's back does: another paper, or the
-  Library tab, in the order they were last shown (`history.ts`, not kept
-  across launches). A setting shows the library at once instead
-  (`after_close`, "next" by default, so a settings file that does not have
-  it gets that). The last paper closed, the Library tab comes. With no paper
-  in front, `⌘W` closes the window.
+  was shown before it, as Back would: the place last shown in the window's
+  history that is still open (another paper, the Library, Feeds or Search
+  tab; `afterClose` in `navigation.ts`, not kept across launches), else the
+  Library tab. A setting shows the library at once instead (`after_close`,
+  "next" by default, so a settings file that does not have it gets that).
+  With no paper in front, `⌘W` closes the window.
 - `⌘⇧]` and `⌘⇧[` (Ctrl+Shift elsewhere; *Show Next Tab* and *Show Previous
   Tab* of the Window menu) and `⌃Tab` go through the papers and the library:
   Library → paper 1 → … → Library. `⌘1` shows the paper last in front.
 
 `LibraryView.svelte` draws both the Library and the Papers tab (the library's
-rows, the editor and the history are theirs); `FeedsView.svelte` and
+rows and the editor are theirs; the window's history, which closing a
+paper follows, is the page's); `FeedsView.svelte` and
 `SearchView.svelte` the others. The page, `src/routes/main/+page.svelte`,
 keeps the layout, the tabs in one table (`TABS`) shown as their switches
 say, and passes the commands on. The library stays behind the other tabs,

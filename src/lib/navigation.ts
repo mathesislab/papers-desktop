@@ -44,6 +44,21 @@ export function goForward(h: History, current: Place): { to: Place; history: His
   return to ? { to, history: { back: [...h.back, current], forward: rest } } : null;
 }
 
+/** Whether a place is there once the papers `ids` are closed: a tab, or the PDF of a paper left open. */
+const openAfter = (ids: string[]) => (p: Place) => p.tab !== "papers" || (p.paper !== null && !ids.includes(p.paper));
+
+/** Where the window goes once the papers `ids` are closed, the one in front among them: the place last shown
+ *  before that is no PDF closed, as Back would go past them; none: the Library. */
+export function afterClose(h: History, ids: string[]): Place {
+  return h.back.findLast(openAfter(ids)) ?? { tab: "library", paper: null };
+}
+
+/** The paper the Papers tab keeps in front once the papers `ids` are closed: the PDF last shown of those left; none:
+ *  none of them shown before. */
+export function paperAfterClose(h: History, ids: string[]): string | null {
+  return h.back.findLast((p) => p.tab === "papers" && openAfter(ids)(p))?.paper ?? null;
+}
+
 /** The history with the papers open only (`open`): the places of those closed dropped, and of the places left side
  *  by side, the same once; none the same as the place shown (`current`) next to it. */
 export function kept(h: History, open: string[], current: Place): History {
