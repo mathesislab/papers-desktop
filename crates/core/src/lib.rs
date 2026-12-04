@@ -31,7 +31,7 @@ pub use preprint::{SERVERS, Server, preprint_host, preprint_server};
 pub use query::{Query, Schema, Value, Written, year_range};
 pub use record::{Marks, Record};
 pub use redact::redact;
-pub use search::{Found, Hit, Library, YearCount};
+pub use search::{Found, Hit, Library, Unread, YearCount};
 pub use table::{FileState, Identities, Identity, Incoming, Row, TagCount};
 pub use tag::{same_tag, under};
 pub use text::{Matching, Span};

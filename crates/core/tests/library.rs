@@ -546,6 +546,21 @@ fn errors() {
 }
 
 #[test]
+fn a_bib_that_cannot_be_read_is_left_out_and_the_others_read() {
+    let folder = fixture("");
+    let bibs = [fixture("missing.bib"), fixture("library.bib"), fixture("broken.bib"), folder.clone()];
+    let lib = Library::load_readable(&bibs);
+    assert_eq!(lib.len(), library().len());
+    assert_eq!(lib.bibs(), [fixture("library.bib")], "a write to one unread is refused");
+    let unread: Vec<_> = lib.unread().iter().map(|u| (u.bib.clone(), u.error.clone())).collect();
+    assert_eq!(unread[0], (fixture("missing.bib"), "not found".to_string()));
+    assert_eq!(unread[1].0, fixture("broken.bib"));
+    assert!(unread[1].1.starts_with("line "), "{}", unread[1].1);
+    assert_eq!(unread[2], (folder, "a folder, not a .bib file".to_string()));
+    assert!(Library::load_readable(&[fixture("library.bib")]).unread().is_empty());
+}
+
+#[test]
 fn what_cannot_be_read_is_left_out_and_said() {
     // a field the BibTeX parser cannot read (an abstract as Zotero exports it): the entry without it; a key twice:
     // the second entry left out; the rest read

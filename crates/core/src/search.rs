@@ -16,7 +16,7 @@ use crate::record::{Marks, Record, mark};
 use crate::reference::Reference;
 use crate::table::Identities;
 use crate::text::{Matching, Span, fold};
-use crate::{Item, Result};
+use crate::{Error, Item, Result};
 
 /// What a word of a reference counts for, in the entry most like it.
 const FIRST_AUTHOR: f32 = 4.0;
@@ -41,8 +41,31 @@ pub struct Library {
     snapshots: HashMap<PathBuf, Snapshot>,
     /// what the files have that could not be read, left out
     dropped: Vec<Dropped>,
+    /// the .bib files that could not be read at all, left out
+    unread: Vec<Unread>,
     /// the identities of the items, at the first ask
     pub(crate) identities: OnceLock<Arc<Identities>>,
+}
+
+/// A .bib file of the library that could not be read, and why, in words: "not found", "line 12: …".
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Unread {
+    pub bib: PathBuf,
+    pub error: String,
+}
+
+/// Why a .bib file could not be read, without its path.
+fn reason(error: &Error) -> String {
+    match error {
+        Error::Read { source, .. } => match source.kind() {
+            std::io::ErrorKind::NotFound => "not found".to_string(),
+            std::io::ErrorKind::IsADirectory => "a folder, not a .bib file".to_string(),
+            std::io::ErrorKind::PermissionDenied => "no permission to read it".to_string(),
+            _ => source.to_string(),
+        },
+        Error::Parse { line, message, .. } => format!("line {line}: {message}"),
+        other => other.to_string(),
+    }
 }
 
 /// The matches of a search, the first `limit` of them with their marks.
@@ -73,16 +96,44 @@ pub struct Hit {
 }
 
 impl Library {
-    /// The entries of these .bib files, in order.
+    /// The entries of these .bib files, in order. One that cannot be read is an error.
     pub fn load(bibs: &[PathBuf]) -> Result<Library> {
+        let files = bibs
+            .iter()
+            .map(|bib| Ok((bib.clone(), bib::read(bib)?)))
+            .collect::<Result<Vec<_>>>()?;
+        Ok(Library::of(files))
+    }
+
+    /// The entries of the .bib files that can be read, in order: one that cannot (gone, a folder, a
+    /// syntax error) is left out and said (`unread`), and does not take the others with it.
+    pub fn load_readable(bibs: &[PathBuf]) -> Library {
+        let mut unread = Vec::new();
+        let files = (bibs.iter())
+            .filter_map(|bib| match bib::read(bib) {
+                Ok(file) => Some((bib.clone(), file)),
+                Err(error) => {
+                    unread.push(Unread { bib: bib.clone(), error: reason(&error) });
+                    None
+                }
+            })
+            .collect();
+        let mut library = Library::of(files);
+        library.unread = unread;
+        library
+    }
+
+    /// The library of the .bib files read, in their order.
+    fn of(files: Vec<(PathBuf, bib::BibFile)>) -> Library {
         let mut entries = Vec::new();
         let mut snapshots = HashMap::new();
         let mut dropped = Vec::new();
-        for bib in bibs {
-            let file = bib::read(bib)?;
+        let mut bibs = Vec::new();
+        for (bib, file) in files {
             entries.extend(file.entries);
             snapshots.insert(bib.clone(), file.snapshot);
             dropped.extend(file.dropped);
+            bibs.push(bib);
         }
         // the key is the id, numbered when several entries have it
         let mut count: HashMap<String, usize> = HashMap::new();
@@ -104,9 +155,14 @@ impl Library {
                 Item::from_entry(e, id)
             })
             .collect();
-        let mut library = Library::new(items, entries, bibs.to_vec(), snapshots);
+        let mut library = Library::new(items, entries, bibs, snapshots);
         library.dropped = dropped;
-        Ok(library)
+        library
+    }
+
+    /// The .bib files that could not be read, left out (`load_readable`).
+    pub fn unread(&self) -> &[Unread] {
+        &self.unread
     }
 
     /// What the .bib files have that could not be read, and was left out: a field of an entry (the entry is there
@@ -142,6 +198,7 @@ impl Library {
             bibs,
             snapshots,
             dropped: Vec::new(),
+            unread: Vec::new(),
             identities: OnceLock::new(),
         }
     }
