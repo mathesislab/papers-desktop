@@ -478,22 +478,25 @@ fn save_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> 
 #[tauri::command]
 fn replace_bib(app: AppHandle, state: State<AppState>, from: PathBuf, to: Option<PathBuf>) -> Result<(), String> {
     let mut settings = Settings::load(&state.settings_path)?;
-    let is_from = |p: &PathBuf| settings::expand(&p.to_string_lossy()) == from;
-    settings.bibtex = (settings.bibtex.iter())
-        .filter_map(|p| if is_from(p) { to.clone() } else { Some(p.clone()) })
-        .collect();
+    settings.bibtex = replaced(&settings.bibtex, &from, to.as_ref());
     // in place of a .bib left out of the likeness, the one located is left out too; one removed, added
     // again later, counts, as any .bib added
-    settings.similar_skip = (settings.similar_skip.iter())
-        .filter_map(|p| if is_from(p) { to.clone() } else { Some(p.clone()) })
-        .collect();
-    // located as one the library has already: there once
-    let mut seen = std::collections::HashSet::new();
-    settings.bibtex.retain(|p| seen.insert(settings::expand(&p.to_string_lossy())));
+    settings.similar_skip = replaced(&settings.similar_skip, &from, to.as_ref());
     settings.save(&state.settings_path)?;
     settings_changed(&app);
     reload(&app);
     Ok(())
+}
+
+/// The paths of the settings (~ for the home folder) with `from` replaced by `to`, or taken out
+/// (none); one the list has already is there once.
+fn replaced(paths: &[PathBuf], from: &Path, to: Option<&PathBuf>) -> Vec<PathBuf> {
+    let expanded = |p: &PathBuf| settings::expand(&p.to_string_lossy());
+    let mut seen = std::collections::HashSet::new();
+    (paths.iter())
+        .filter_map(|p| if expanded(p) == from { to.cloned() } else { Some(p.clone()) })
+        .filter(|p| seen.insert(expanded(p)))
+        .collect()
 }
 
 /// Pin tags to the keys 1–9 of the main window; the other settings stay.
@@ -1377,6 +1380,24 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bib_replaced_or_taken_out_of_the_settings() {
+        let home = std::env::home_dir().unwrap();
+        let path = |p: &str| PathBuf::from(p);
+        let paths = [path("~/lit/papers.bib"), path("/x/gone.bib"), path("/x/b.bib")];
+        let gone = Path::new("/x/gone.bib");
+        let found = path("/y/found.bib");
+        assert_eq!(
+            replaced(&paths, gone, Some(&found)),
+            [path("~/lit/papers.bib"), found.clone(), path("/x/b.bib")]
+        );
+        assert_eq!(replaced(&paths, gone, None), [path("~/lit/papers.bib"), path("/x/b.bib")]);
+        // as the library has it, ~ expanded; located as one there already: once
+        let papers = home.join("lit/papers.bib");
+        assert_eq!(replaced(&paths, &papers, None), [path("/x/gone.bib"), path("/x/b.bib")]);
+        assert_eq!(replaced(&paths, gone, Some(&papers)), [path("~/lit/papers.bib"), path("/x/b.bib")]);
+    }
 
     /// Items a, b and c of a .bib file: `a` links a PDF that is there and a note, `b` a PDF that
     /// is not, `c` nothing.
