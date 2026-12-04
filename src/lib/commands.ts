@@ -20,6 +20,9 @@ export const commands: Record<string, Shortcut> = {
   search: { key: "4", mod: true },
   "show-next-tab": { key: "]", code: "BracketRight", mod: true, shift: true },
   "show-previous-tab": { key: "[", code: "BracketLeft", mod: true, shift: true },
+  // the key left of 1 (ISO): ⇧§ is ±
+  "show-next-view": { key: "§", mod: true },
+  "show-previous-view": { key: "±", mod: true, shift: true },
   back: { key: "[", code: "BracketLeft", mod: true },
   forward: { key: "]", code: "BracketRight", mod: true },
   settings: { key: ",", mod: true },

@@ -71,6 +71,13 @@ export function kept(h: History, open: string[], current: Place): History {
   return { back, forward };
 }
 
+/** ⌘§ and ⌘±: the view `step` after the one shown (`current`) among those there (`views`, in their order), after
+ *  the last the first again. */
+export function nextView(views: Tab[], current: Tab, step: number): Tab {
+  const at = views.indexOf(current);
+  return views[(((at === -1 && step < 0 ? 0 : at) + step) % views.length + views.length) % views.length];
+}
+
 /** What a place is called: the tab, a paper by its title (`titleOf`). */
 export function placeText(p: Place, titleOf: (id: string) => string | undefined): string {
   if (p.tab === "library") return "the Library";

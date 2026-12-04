@@ -19,7 +19,7 @@
   import LibraryView from "$lib/library/LibraryView.svelte";
   import { DROP_OPEN, rowDrag } from "$lib/library/drag.svelte";
   import { setTabContext } from "$lib/list/tab";
-  import { NO_HISTORY, goBack, goForward, kept, placeOf, placeText, went, type History, type Place } from "$lib/navigation";
+  import { NO_HISTORY, goBack, goForward, kept, nextView, placeOf, placeText, went, type History, type Place } from "$lib/navigation";
   import SearchView from "$lib/search/SearchView.svelte";
   import { onToggle, setToggle as saveToggle, toggles, type Toggle } from "$lib/toggles";
   import { CheckMenuItem, Menu } from "@tauri-apps/api/menu";
@@ -305,6 +305,10 @@
       case "settings":
         invoke("open_settings");
         return;
+      case "show-next-view":
+        return showView(1);
+      case "show-previous-view":
+        return showView(-1);
       case "back":
         return go(goBack);
       case "forward":
@@ -316,6 +320,12 @@
       default:
         return ofLibrary() ? library?.command(name) : tabCommand(name);
     }
+  }
+
+  /** ⌘§, ⌘±: the next tab shown, or the one before, in their order (`TABS`); the Papers tab with papers open. */
+  function showView(step: number) {
+    const views = TABS.map((t) => t.tab).filter((tab) => shownTabs[tab] && (tab !== "papers" || layout.open.length));
+    command(nextView(views, layout.tab, step));
   }
 
   /** A command in the Feeds or the Search tab: ⌘W closes the window, ⌘N opens the Add sheet of the library (and
@@ -367,8 +377,8 @@
       command(step > 0 ? "zoom-in" : step < 0 ? "zoom-out" : "zoom-fit");
       return;
     }
-    // ⌘⇧] and ⌘⇧[: from the menu on macOS; here when the menu does not take them
-    for (const name of ["show-next-tab", "show-previous-tab"]) {
+    // ⌘⇧] and ⌘⇧[, ⌘§ and ⌘±: from the menu on macOS; here when the menu does not take them
+    for (const name of ["show-next-tab", "show-previous-tab", "show-next-view", "show-previous-view"]) {
       if (mac && matches(e, commands[name])) {
         e.preventDefault();
         command(name);

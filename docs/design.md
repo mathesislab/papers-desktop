@@ -125,6 +125,11 @@ with none (and then off, but as a place to drop rows on: below).
 - `⌘⇧]` and `⌘⇧[` (Ctrl+Shift elsewhere; *Show Next Tab* and *Show Previous
   Tab* of the Window menu) and `⌃Tab` go through the papers and the library:
   Library → paper 1 → … → Library. `⌘1` shows the paper last in front.
+- `⌘§` and `⌘±` (`⌘⇧§`, the key left of 1; *Show Next View* and *Show
+  Previous View* of the Window menu) go through the tabs shown, in their
+  order, as ``⌘` `` goes through the windows of an app: Papers (with papers
+  open, the one last in front) → Library → Feeds → Search → Papers. The key
+  is no accelerator of a menu item: `set_keys` in `menu.rs` sets it.
 
 `LibraryView.svelte` draws both the Library and the Papers tab (the library's
 rows and the editor are theirs; the window's history, which closing the

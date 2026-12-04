@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HISTORY_MAX, NO_HISTORY, afterClose, goBack, goForward, kept, paperAfterClose, placeOf, placeText, went, type Place } from "../src/lib/navigation.ts";
+import { HISTORY_MAX, NO_HISTORY, afterClose, goBack, goForward, kept, nextView, paperAfterClose, placeOf, placeText, went, type Place } from "../src/lib/navigation.ts";
 
 const feeds: Place = { tab: "feeds", paper: null };
 const list: Place = { tab: "library", paper: null };
@@ -66,6 +66,17 @@ test("PDFs closed: the Papers tab keeps the one above the one it had, else below
   assert.equal(paperAfterClose(open, ["a"], "a"), "b");
   assert.equal(paperAfterClose(open, ["a", "b"], "b"), "c");
   assert.equal(paperAfterClose(open, open, "c"), null);
+});
+
+test("⌘§ and ⌘±: the views in their order, round", () => {
+  const views = ["papers", "library", "feeds"] as const;
+  assert.equal(nextView([...views], "library", 1), "feeds");
+  assert.equal(nextView([...views], "feeds", 1), "papers");
+  assert.equal(nextView([...views], "papers", -1), "feeds");
+  assert.equal(nextView([...views], "library", -1), "papers");
+  // the view shown not among them (the Papers tab, its last paper closed): the first, or the last
+  assert.equal(nextView(["library", "feeds"], "papers", 1), "library");
+  assert.equal(nextView(["library", "feeds"], "papers", -1), "feeds");
 });
 
 test("a place in words", () => {

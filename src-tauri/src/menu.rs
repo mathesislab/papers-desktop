@@ -19,6 +19,8 @@ use crate::settings::{Settings, Toggle, Toggles};
 /// the commands that lead to the fields and lists of the page, which take
 /// the keys back from the PDF view
 const ZOOM_IN: &str = "Zoom In";
+const NEXT_VIEW: &str = "Show Next View";
+const PREVIOUS_VIEW: &str = "Show Previous View";
 const TO_PAGE: &[&str] = &[
     "add",
     "find",
@@ -30,6 +32,8 @@ const TO_PAGE: &[&str] = &[
     "previous-tab",
     "show-next-tab",
     "show-previous-tab",
+    "show-next-view",
+    "show-previous-view",
     "back",
     "forward",
 ];
@@ -81,6 +85,8 @@ pub fn setup(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
     let item = |id: &str, text: &str, keys: &str| -> tauri::Result<MenuItem<Wry>> {
         MenuItem::with_id(app, id, text, true, Some(keys))
     };
+    // a command whose key no accelerator gives: set once the menu is made (`set_keys`)
+    let unkeyed = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
     let check = |toggle: Toggle, text: &str| {
         CheckMenuItem::with_id(app, toggle.as_str(), text, true, false, None::<&str>)
     };
@@ -188,6 +194,8 @@ pub fn setup(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
                         "Show Previous Tab",
                         "CmdOrCtrl+Shift+[",
                     )?,
+                    &unkeyed("show-next-view", NEXT_VIEW)?,
+                    &unkeyed("show-previous-view", PREVIOUS_VIEW)?,
                     &separator()?,
                     &toggles.library_beside,
                     &toggles.feeds_tab,
@@ -201,7 +209,7 @@ pub fn setup(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
     app.manage(toggles);
     app.manage(cli_item);
     sync(app, &settings.elsewhere.toggles);
-    show_plus(app);
+    set_keys(app);
     app.on_menu_event(|app, event| match event.id().as_ref() {
         "close" => close(app),
         "settings" => crate::settings_window(app, None),
@@ -241,11 +249,16 @@ pub fn sync(app: &AppHandle, toggles: &Toggles) {
     }
 }
 
-/// View → Zoom In shows ⌘+, as Safari's does. The accelerator of a menu item here is a key, which
-/// cannot be `+` (it is `=`: the item shows ⌘=), so the key equivalent of the item is set to `+`
-/// once the menu is made. AppKit does not match ⌘= to it: that key reaches the page, which zooms
-/// in as well (`onkeydown` of the library, `zoomStep`).
-fn show_plus(app: &AppHandle) {
+/// The keys of the items that an accelerator cannot give, set once the menu is made: the accelerator
+/// of a menu item here is a key, which cannot be `+` (it is `=`) nor `§`, the key left of 1 on a
+/// keyboard of ISO.
+/// - View → Zoom In shows ⌘+, as Safari's does. AppKit does not match ⌘= to it: that key reaches
+///   the page, which zooms in as well (`onkeydown` of the library, `zoomStep`).
+/// - Window → Show Next View and Show Previous View: ⌘§ and ⌘± (⌘⇧§), as ⌘` goes through the
+///   windows of an app.
+const KEYS: &[(&str, &str)] = &[(ZOOM_IN, "+"), (NEXT_VIEW, "§"), (PREVIOUS_VIEW, "±")];
+
+fn set_keys(app: &AppHandle) {
     let _ = app.run_on_main_thread(|| {
         let Some(mtm) = MainThreadMarker::new() else {
             return;
@@ -258,8 +271,9 @@ fn show_plus(app: &AppHandle) {
                 continue;
             };
             for item in submenu.itemArray() {
-                if item.title().to_string() == ZOOM_IN {
-                    item.setKeyEquivalent(&NSString::from_str("+"));
+                let title = item.title().to_string();
+                if let Some((_, key)) = KEYS.iter().find(|(t, _)| *t == title) {
+                    item.setKeyEquivalent(&NSString::from_str(key));
                     item.setKeyEquivalentModifierMask(NSEventModifierFlags::Command);
                 }
             }
