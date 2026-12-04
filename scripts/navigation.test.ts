@@ -46,22 +46,26 @@ test("a paper closed: its places go, the places left side by side once", () => {
   assert.deepEqual(kept(h, ["a", "b"], list), h);
 });
 
-test("a PDF closed: the place shown before it that is still open, else the Library", () => {
-  const h = { back: [pdf("a"), feeds, pdf("b"), pdf("c")], forward: [list] };
-  assert.deepEqual(afterClose(h, ["d"]), pdf("c"));
-  assert.deepEqual(afterClose(h, ["d", "c"]), pdf("b"));
-  assert.deepEqual(afterClose(h, ["d", "c", "b"]), feeds);
-  assert.deepEqual(afterClose({ back: [pdf("a")], forward: [] }, ["b", "a"]), list);
-  assert.deepEqual(afterClose(NO_HISTORY, ["a"]), list);
+test("a PDF closed: the one above it, else below; none left: the place shown before that is no PDF, else the Library", () => {
+  const open = ["a", "b", "c", "d"];
+  const h = { back: [list, pdf("a"), feeds, pdf("b"), pdf("c")], forward: [] };
+  assert.deepEqual(afterClose(h, open, ["c"], "c"), pdf("b"));
+  assert.deepEqual(afterClose(h, open, ["c", "b"], "c"), pdf("a"));
+  assert.deepEqual(afterClose(h, open, ["a"], "a"), pdf("b"), "the top one: the one below");
+  assert.deepEqual(afterClose(h, open, ["a", "b", "c"], "a"), pdf("d"));
+  assert.deepEqual(afterClose(h, open, open, "b"), feeds);
+  assert.deepEqual(afterClose({ back: [pdf("a")], forward: [] }, ["a"], ["a"], "a"), list);
+  assert.deepEqual(afterClose(NO_HISTORY, ["a"], ["a"], "a"), list);
   // the Papers tab with no paper in front is no place to go
-  assert.deepEqual(afterClose({ back: [list, { tab: "papers", paper: null }], forward: [] }, ["a"]), list);
+  assert.deepEqual(afterClose({ back: [list, { tab: "papers", paper: null }], forward: [] }, ["a"], ["a"], "a"), list);
 });
 
-test("PDFs closed: the Papers tab keeps the one of those left shown last", () => {
-  const h = { back: [pdf("a"), feeds, pdf("b"), list], forward: [] };
-  assert.equal(paperAfterClose(h, ["c"]), "b");
-  assert.equal(paperAfterClose(h, ["c", "b"]), "a");
-  assert.equal(paperAfterClose(h, ["a", "b"]), null);
+test("PDFs closed: the Papers tab keeps the one above the one it had, else below", () => {
+  const open = ["a", "b", "c"];
+  assert.equal(paperAfterClose(open, ["b"], "b"), "a");
+  assert.equal(paperAfterClose(open, ["a"], "a"), "b");
+  assert.equal(paperAfterClose(open, ["a", "b"], "b"), "c");
+  assert.equal(paperAfterClose(open, open, "c"), null);
 });
 
 test("a place in words", () => {

@@ -1025,20 +1025,21 @@
     onshow(view === null ? "library" : "papers");
   }
 
-  /** Where the window goes once the papers `ids` are closed, when the one in front is among them: the place seen
-   *  before it (a PDF, the list, the Feeds or Search tab), or the list (the setting). */
-  function placeAfter(ids: string[]): Place {
-    return closeTo === "library" ? { tab: "library", paper: null } : afterClose(history, ids);
+  /** Where the window goes once the papers `ids` are closed, `id` (the one in front) among them: the PDF above it,
+   *  else below; with none left, the place seen before (the list, the Feeds or Search tab); or the list (the
+   *  setting). */
+  function placeAfter(ids: string[], id: string): Place {
+    return closeTo === "library" ? { tab: "library", paper: null } : afterClose(history, layout.open, ids, id);
   }
 
-  /** Papers closed, or gone from the library: their tabs and pages go. The Papers tab keeps one of those left in
-   *  front (the one seen last); if one closed was in front, `placeAfter` comes there. */
+  /** Papers closed, or gone from the library: their tabs and pages go. The Papers tab keeps in front the paper
+   *  above the one it had, if closed, else below; if one closed was in front, `placeAfter` comes there. */
   function closePapers(ids: string[]) {
-    const next = front !== null && ids.includes(front) ? placeAfter(ids) : null;
-    const kept = paperAfterClose(history, ids);
+    const next = front !== null && ids.includes(front) ? placeAfter(ids, front) : null;
+    const active = layout.active;
+    if (active !== null && ids.includes(active)) layout.active = paperAfterClose(layout.open, ids, active);
     layout.open = layout.open.filter((id) => !ids.includes(id));
     for (const id of ids) delete layout.pages[id];
-    if (layout.active !== null && ids.includes(layout.active)) layout.active = kept ?? layout.open.at(-1) ?? null;
     if (next === null) return;
     if (next.paper !== null) layout.active = next.paper;
     onshow(next.tab);
@@ -1046,7 +1047,7 @@
 
   /** A paper closed: its ×, Close PDF, ⌘W. */
   async function closePaper(id: string) {
-    const next = front === id ? placeAfter([id]).paper : front;
+    const next = front === id ? placeAfter([id], id).paper : front;
     // the edit of the paper goes with its tab
     if (!(await leave(editor.id === id ? null : (next ?? selection.focus)))) return;
     closePapers([id]);

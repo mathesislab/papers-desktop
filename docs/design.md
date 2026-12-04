@@ -114,20 +114,21 @@ with none (and then off, but as a place to drop rows on: below).
   bar the PDF view of macOS would hide it. Space (or *Open*) in the library
   opens a paper there, as do a paper opened from the panel and from the
   Feeds and Search tabs.
-- `⌘W` (and Esc out of a field) closes the paper in front, which shows what
-  was shown before it, as Back would: the place last shown in the window's
-  history that is still open (another paper, the Library, Feeds or Search
-  tab; `afterClose` in `navigation.ts`, not kept across launches), else the
-  Library tab. A setting shows the library at once instead (`after_close`,
-  "next" by default, so a settings file that does not have it gets that).
+- `⌘W` (and Esc out of a field) closes the paper in front, which shows the
+  paper above it in the sidebar of the Papers tab, else the one below. The
+  last paper closed, the window shows the place last shown in its history
+  that is no paper (the Library, Feeds or Search tab; not kept across
+  launches), else the Library tab (`afterClose` in `navigation.ts`). A
+  setting shows the library at once instead (`after_close`, "next" by
+  default, so a settings file that does not have it gets that).
   With no paper in front, `⌘W` closes the window.
 - `⌘⇧]` and `⌘⇧[` (Ctrl+Shift elsewhere; *Show Next Tab* and *Show Previous
   Tab* of the Window menu) and `⌃Tab` go through the papers and the library:
   Library → paper 1 → … → Library. `⌘1` shows the paper last in front.
 
 `LibraryView.svelte` draws both the Library and the Papers tab (the library's
-rows and the editor are theirs; the window's history, which closing a
-paper follows, is the page's); `FeedsView.svelte` and
+rows and the editor are theirs; the window's history, which closing the
+last paper follows, is the page's); `FeedsView.svelte` and
 `SearchView.svelte` the others. The page, `src/routes/main/+page.svelte`,
 keeps the layout, the tabs in one table (`TABS`) shown as their switches
 say, and passes the commands on. The library stays behind the other tabs,
