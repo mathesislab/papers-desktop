@@ -275,6 +275,13 @@
   /** the .bib files of the library as last read (the status), each with why it could not be read, if not */
   let files = $state<{ bib: string; error: string | null }[]>([]);
   let libraries = $derived(libraryCounts(files, rows));
+  /** the .bib files of the library before it was read again, to tell one added since; none before the first read */
+  let known: string[] | null = null;
+  /** the libraries chosen, when every one has no paper yet (a new .bib) */
+  let emptyChosen = $derived.by(() => {
+    const chosen = libraries.filter((l) => layout.library.bibs.includes(l.bib));
+    return chosen.length && chosen.every((l) => !l.error && !l.count) ? chosen : [];
+  });
   /** the libraries chosen (all: none chosen) that could not be read */
   let unreadShown = $derived(libraries.filter((l) => l.error && (!layout.library.bibs.length || layout.library.bibs.includes(l.bib))));
 
@@ -494,6 +501,13 @@
     // the library tab keeps the .bib files still there (with no paper too); the selection and the tabs, the papers
     const there = (bib: string) => files.some((f) => f.bib === bib);
     if (layout.library.bibs.some((b) => !there(b))) layout.library.bibs = layout.library.bibs.filter(there);
+    // a .bib added since (the settings, the welcome window, Locate…): chosen among several, and said
+    const fresh = known ? libraryCounts(files, rows).filter((l) => !known!.includes(l.bib)) : [];
+    known = files.map((f) => f.bib);
+    if (fresh.length) {
+      if (files.length > 1) layout.library.bibs = fresh.map((l) => l.bib);
+      say(`Added ${fresh.map(addedText).join(", ")}`);
+    }
     selection.prune(byId.keys());
     const gone = layout.open.filter((id) => !byId.has(id));
     if (gone.length) closePapers(gone);
@@ -1241,6 +1255,10 @@
     layout.library = without(layout.library, chip);
   }
 
+  /** A library added, in the notice: its name and number of papers, or why it cannot be read. */
+  const addedText = (l: { bib: string; count: number; error: string | null }) =>
+    `${fileName(l.bib)} (${l.error ? `cannot be read: ${l.error}` : `${l.count} ${l.count === 1 ? "paper" : "papers"}`})`;
+
   /** A .bib of the library that could not be read, found elsewhere (Locate…): in its place in the library. */
   async function locate(bib: string) {
     const to = await choose({ title: `Locate ${fileName(bib)}`, filters: [{ name: "BibTeX", extensions: ["bib"] }] });
@@ -1439,6 +1457,8 @@
           {/each}
         {:else if !rows.length}
           <p class="empty">No paper yet.</p>
+        {:else if emptyChosen.length && !shown.length}
+          <p class="empty">No paper in {emptyChosen.map((l) => fileName(l.bib)).join(", ")} yet.</p>
         {:else if matched && !shown.length}
           <p class="empty">No paper matches.</p>
         {:else}

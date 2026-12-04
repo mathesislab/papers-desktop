@@ -63,7 +63,10 @@ Three panes, each resized by dragging, the right one hidden on demand:
   the library*, and Settings → Library says it under its path. It comes in
   once it can be read: its folder is watched, or, while the folder is not
   there (a drive not mounted yet), the file is looked at every 5 s
-  (`BibWatch`); *Views* (all papers,
+  (`BibWatch`). A .bib added (Settings → Library, the welcome window,
+  *Locate…*) is chosen, among several, and said: *Added refs.bib (0
+  papers)*; one with no paper says so in place of the list (*No paper in
+  refs.bib yet.*); *Views* (all papers,
   recently opened, recently added, no PDF, broken file links, possible
   duplicates: the same DOI, or the same title and year); the tags with their
   counts (a click filters by the tag, a second click takes the filter off;
