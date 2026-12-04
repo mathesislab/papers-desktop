@@ -1320,8 +1320,17 @@ pub fn run() {
             toggle::window_colour,
             toggle::set_window_colour
         ])
-        .run(context)
-        .expect("error while running tauri application");
+        .build(context)
+        .expect("error while building tauri application")
+        .run(|_app, _event| {
+            // the app chosen again while it runs (Finder, the Dock, Spotlight): the main window, as
+            // the Library item of the menu bar shows it; with it closed the app has no window of
+            // its own to bring back
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                main_window::show(_app);
+            }
+        });
 }
 
 #[cfg(test)]
