@@ -44,3 +44,25 @@ fn reports_each_change_once() {
     drop(watch);
     fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn sees_a_bib_come_whose_folder_was_not_there() {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    // a drive not mounted yet: the folder, then the file, come later
+    let dir = std::env::temp_dir().join(format!("papers-desktop-watch-gone-{nanos}"));
+    let bib = dir.join("drive/papers.bib");
+    let (tx, rx) = mpsc::channel();
+    let watch = BibWatch::new(bib.clone(), move || tx.send(()).unwrap()).unwrap();
+    assert!(rx.recv_timeout(NOTHING).is_err());
+
+    fs::create_dir_all(bib.parent().unwrap()).unwrap();
+    fs::write(&bib, "a").unwrap();
+    // looked at every 5 s
+    assert!(rx.recv_timeout(Duration::from_secs(8)).is_ok());
+
+    drop(watch);
+    fs::remove_dir_all(&dir).unwrap();
+}

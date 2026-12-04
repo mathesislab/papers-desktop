@@ -11,19 +11,33 @@ use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 /// Wait this long after the last event before reporting a change: one save
 /// comes as several events (e.g. a temporary file renamed over the bibtex).
 const QUIET: Duration = Duration::from_secs(1);
+/// How often a bibtex file is looked at while its folder is not there (a drive not mounted yet).
+const LOOK_AGAIN: Duration = Duration::from_secs(5);
 
 /// Watches a bibtex file until dropped.
 pub struct BibWatch {
     path: PathBuf,
-    _watcher: RecommendedWatcher,
+    /// what ends the thread of the watch once dropped: the watcher of the folder, which has the sender of
+    /// its events; while the folder is not there, the sender alone, the file looked at every `LOOK_AGAIN`
+    _watching: Watching,
+}
+
+enum Watching {
+    Folder(#[allow(dead_code)] RecommendedWatcher),
+    Polled(#[allow(dead_code)] mpsc::Sender<()>),
 }
 
 impl BibWatch {
     /// Call `on_change` (on a thread of its own) whenever `bibtex` has
     /// changed, once the events have stopped for a second. The directory is
-    /// watched, not the file, so a file replaced by a rename is still seen.
+    /// watched, not the file, so a file replaced by a rename is still seen. A folder not there
+    /// (a drive not mounted yet) cannot be watched: the file is looked at every `LOOK_AGAIN`
+    /// instead, to see it come.
     pub fn new(bibtex: PathBuf, on_change: impl Fn() + Send + 'static) -> notify::Result<BibWatch> {
         let dir = bibtex.parent().unwrap_or(Path::new(".")).to_path_buf();
+        if !dir.is_dir() {
+            return Ok(BibWatch::polled(bibtex, on_change));
+        }
         let name = bibtex.file_name().map(|n| n.to_os_string());
         let (tx, rx) = mpsc::channel();
         let mut watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
@@ -55,8 +69,28 @@ impl BibWatch {
         });
         Ok(BibWatch {
             path: bibtex,
-            _watcher: watcher,
+            _watching: Watching::Folder(watcher),
         })
+    }
+
+    fn polled(bibtex: PathBuf, on_change: impl Fn() + Send + 'static) -> BibWatch {
+        let (stop, stopped) = mpsc::channel::<()>();
+        let path = bibtex.clone();
+        std::thread::spawn(move || {
+            let mut last = modified(&path);
+            // ends when the watch, and with it the sender, is dropped
+            while let Err(mpsc::RecvTimeoutError::Timeout) = stopped.recv_timeout(LOOK_AGAIN) {
+                let now = modified(&path);
+                if now != last {
+                    last = now;
+                    on_change();
+                }
+            }
+        });
+        BibWatch {
+            path: bibtex,
+            _watching: Watching::Polled(stop),
+        }
     }
 
     pub fn path(&self) -> &Path {
