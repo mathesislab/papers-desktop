@@ -4,7 +4,7 @@
   import type { Snippet } from "svelte";
   import { modClick } from "$lib/keys";
   import { foldTag, lastSegment, parentsOf, sameTag, STARRED } from "$lib/tags";
-  import { fileName, type View } from "./filters";
+  import { fileName, type Library, type View } from "./filters";
   import type { Row, TagCount } from "$lib/types";
   import Downloads from "./Downloads.svelte";
 
@@ -19,6 +19,8 @@
     pinned,
     open,
     onlibrary,
+    onlocate,
+    onremove,
     onview,
     ontag,
     onfold,
@@ -30,7 +32,8 @@
     /** the Saved section, at the top */
     saved?: Snippet;
     /** the .bib files, with their number of papers */
-    libraries: { bib: string; count: number }[];
+    /** the .bib files of the library, with their papers; one that could not be read, with why */
+    libraries: Library[];
     /** the libraries shown by the library tab: .bib files; none: all libraries */
     bibs: string[];
     /** the views, with their number of papers within the library */
@@ -47,6 +50,10 @@
     open: string[];
     /** a library clicked (none: all libraries); with ⌘, to add it to the libraries chosen or take it out (`toggle`) */
     onlibrary: (bib: string | null, toggle: boolean) => void;
+    /** Locate… a library that could not be read: the .bib in its place */
+    onlocate: (bib: string) => void;
+    /** a library taken out of the library (its .bib stays) */
+    onremove: (bib: string) => void;
     onview: (view: View) => void;
     /** a tag clicked: to filter by it, or not any more; with ⌘, as an alternative to the last tag filter */
     ontag: (tag: string, alternative: boolean) => void;
@@ -151,6 +158,15 @@
     }
   }
 
+  /** Right-click on a library: Locate… one that could not be read; Remove from the Library (the .bib stays). */
+  async function libraryMenu(e: MouseEvent, library: Library) {
+    e.preventDefault();
+    const items = [await MenuItem.new({ text: "Remove from the Library", action: () => onremove(library.bib) })];
+    if (library.error) items.unshift(await MenuItem.new({ text: "Locate…", action: () => onlocate(library.bib) }));
+    const menu = await Menu.new({ items });
+    await menu.popup();
+  }
+
   /** Right-click on a tag: rename it, pin it to a key. */
   async function tagMenu(e: MouseEvent, tag: string) {
     e.preventDefault();
@@ -187,10 +203,13 @@
       <button
         class="item"
         class:selected={bibs.includes(library.bib)}
-        title={library.bib}
+        class:unread={library.error}
+        title={library.error ? `${library.bib}\nCannot be read: ${library.error}` : library.bib}
         onclick={(e) => onlibrary(library.bib, modClick(e))}
+        oncontextmenu={(e) => libraryMenu(e, library)}
       >
-        <span class="name">{fileName(library.bib)}</span><span class="count">{library.count}</span>
+        <span class="name">{fileName(library.bib)}</span>
+        {#if library.error}<span class="count" aria-label="cannot be read">⚠</span>{:else}<span class="count">{library.count}</span>{/if}
       </button>
     {/each}
   {/if}
@@ -409,6 +428,12 @@
     line-height: 14px;
     text-align: center;
   }
+  /* a library that could not be read: its ⚠ in place of a count, why on hover */
+  .unread .name,
+  .unread .count {
+    color: var(--error);
+  }
+
   .count {
     color: var(--muted);
     font-size: 12px;

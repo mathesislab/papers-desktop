@@ -10,6 +10,7 @@ import {
   chooseLibrary,
   currentSet,
   hasTag,
+  libraryCounts,
   renameTags,
   restored,
   searchOf,
@@ -36,6 +37,21 @@ const rows = [
 const all = new Set(rows.map((r) => r.id));
 const ids = (f: Filters, matched = all, lists: Partial<Lists> = {}) =>
   currentSet(rows, matched, f, { ...NO_LISTS, ...lists }).map((r) => r.id);
+
+test("the libraries: those of the settings in their order, one with no paper or unread there too", () => {
+  const files = [
+    { bib: "/x/b.bib", error: null },
+    { bib: "/x/new.bib", error: null },
+    { bib: "/x/a.bib", error: null },
+    { bib: "/x/gone.bib", error: "not found" },
+  ];
+  assert.deepEqual(libraryCounts(files, rows), [
+    { bib: "/x/b.bib", count: 2, error: null },
+    { bib: "/x/new.bib", count: 0, error: null },
+    { bib: "/x/a.bib", count: 2, error: null },
+    { bib: "/x/gone.bib", count: 0, error: "not found" },
+  ]);
+});
 
 test("no filters: everything the search found; nothing before the first answer", () => {
   assert.deepEqual(ids(NO_FILTERS), ["a1", "a2", "b1", "b2"]);

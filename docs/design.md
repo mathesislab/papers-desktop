@@ -52,8 +52,18 @@ Two windows with different jobs:
 Three panes, each resized by dragging, the right one hidden on demand:
 
 - **Sidebar**: *Libraries* (with several .bib files: *All libraries*, then one
-  row per .bib, as the accounts of Mail; a click shows one, `⌘`-click,
-  Ctrl-click elsewhere, adds one or takes it out); *Views* (all papers,
+  row per .bib of the settings, in their order, one with no paper too, as
+  the accounts of Mail; a click shows one, `⌘`-click, Ctrl-click
+  elsewhere, adds one or takes it out; a right-click: *Remove from the
+  Library*, the .bib staying where it is). A .bib that cannot be read (gone,
+  a folder, a syntax error) does not take the others with it
+  (`Library::load_readable`): its row is red with a ⚠ for a count, why on
+  hover, and *Locate…* in its menu, which puts the .bib chosen in its place
+  (`replace_bib`); chosen, the list says why, with *Locate…* and *Remove from
+  the library*, and Settings → Library says it under its path. It comes in
+  once it can be read: its folder is watched, or, while the folder is not
+  there (a drive not mounted yet), the file is looked at every 5 s
+  (`BibWatch`); *Views* (all papers,
   recently opened, recently added, no PDF, broken file links, possible
   duplicates: the same DOI, or the same title and year); the tags with their
   counts (a click filters by the tag, a second click takes the filter off;

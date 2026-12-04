@@ -71,10 +71,19 @@ const REPO: &str = "https://github.com/mathesislab/papers-desktop";
 #[serde(tag = "state", rename_all = "kebab-case")]
 enum Status {
     Loading,
-    Ready { count: usize },
+    /// `libraries`: the .bib files of the settings, in their order, each with why it could not be
+    /// read, if it could not (left out of the library)
+    Ready { count: usize, libraries: Vec<LibraryFile> },
     /// no .bib file in the settings: the welcome window sets up a library
     NoLibrary,
     Failed { error: String },
+}
+
+/// A .bib file of the library, and why it could not be read, if it could not.
+#[derive(Debug, Clone, Serialize)]
+struct LibraryFile {
+    bib: PathBuf,
+    error: Option<String>,
 }
 
 /// What the copy action puts on the clipboard.
@@ -464,6 +473,29 @@ fn save_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> 
     Ok(())
 }
 
+/// A .bib file of the library put in the place of another (`to`: Locate…, one that could not be read), or
+/// taken out of the library (none: Remove); the other settings stay.
+#[tauri::command]
+fn replace_bib(app: AppHandle, state: State<AppState>, from: PathBuf, to: Option<PathBuf>) -> Result<(), String> {
+    let mut settings = Settings::load(&state.settings_path)?;
+    let is_from = |p: &PathBuf| settings::expand(&p.to_string_lossy()) == from;
+    settings.bibtex = (settings.bibtex.iter())
+        .filter_map(|p| if is_from(p) { to.clone() } else { Some(p.clone()) })
+        .collect();
+    // in place of a .bib left out of the likeness, the one located is left out too; one removed, added
+    // again later, counts, as any .bib added
+    settings.similar_skip = (settings.similar_skip.iter())
+        .filter_map(|p| if is_from(p) { to.clone() } else { Some(p.clone()) })
+        .collect();
+    // located as one the library has already: there once
+    let mut seen = std::collections::HashSet::new();
+    settings.bibtex.retain(|p| seen.insert(settings::expand(&p.to_string_lossy())));
+    settings.save(&state.settings_path)?;
+    settings_changed(&app);
+    reload(&app);
+    Ok(())
+}
+
 /// Pin tags to the keys 1–9 of the main window; the other settings stay.
 #[tauri::command]
 fn set_pinned_tags(state: State<AppState>, tags: Vec<Option<String>>) -> Result<(), String> {
@@ -732,20 +764,17 @@ fn load(app: &AppHandle) {
     let state = app.state::<AppState>();
     let reload = state.reloads.fetch_add(1, Ordering::SeqCst) + 1;
     set_status(app, Status::Loading);
-    let loaded = Settings::load(&state.settings_path).and_then(|settings| {
+    let loaded = Settings::load(&state.settings_path).map(|settings| {
         *state.matching.write().unwrap() = settings.matching;
         *state.citation_style.write().unwrap() = settings.citation_style.clone();
         state
             .writers
             .configure(settings.writer, settings.papers_command());
         let bibs = settings.bibs();
-        // none: an empty library, until one is set up (`NoLibrary`)
-        let library = if bibs.is_empty() {
-            Library::default()
-        } else {
-            Library::load(&bibs).map_err(|e| e.to_string())?
-        };
-        Ok((bibs, library, settings.similar_skipped()))
+        // none: an empty library, until one is set up (`NoLibrary`); a .bib that cannot be read
+        // is left out, said in the status (`LibraryFile`), and comes in once it can be read
+        let library = Library::load_readable(&bibs);
+        (bibs, library, settings.similar_skipped())
     });
     if state.reloads.load(Ordering::SeqCst) != reload {
         return;
@@ -760,6 +789,17 @@ fn load(app: &AppHandle) {
             for dropped in library.dropped() {
                 eprintln!("papers-desktop: {dropped}");
             }
+            let libraries = (bibs.iter())
+                .map(|bib| LibraryFile {
+                    bib: bib.clone(),
+                    error: (library.unread().iter())
+                        .find(|u| &u.bib == bib)
+                        .map(|u| u.error.clone()),
+                })
+                .collect();
+            for unread in library.unread() {
+                eprintln!("papers-desktop: cannot read {}: {}", unread.bib.display(), unread.error);
+            }
             *state.library.write().unwrap() = library;
             watch(app, &bibs);
             date_added(app);
@@ -767,7 +807,7 @@ fn load(app: &AppHandle) {
             if bibs.is_empty() {
                 Status::NoLibrary
             } else {
-                Status::Ready { count }
+                Status::Ready { count, libraries }
             }
         }
         Err(error) => {
@@ -1240,6 +1280,7 @@ pub fn run() {
             get_settings,
             save_settings,
             set_pinned_tags,
+            replace_bib,
             set_saved_searches,
             downloads::downloads_list,
             downloads::set_downloads_panel,

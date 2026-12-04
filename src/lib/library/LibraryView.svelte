@@ -9,7 +9,7 @@
   import { getCurrentWebview, type DragDropEvent } from "@tauri-apps/api/webview";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { CheckMenuItem, Menu, MenuItem, PredefinedMenuItem } from "@tauri-apps/api/menu";
-  import { ask, save } from "@tauri-apps/plugin-dialog";
+  import { ask, open as choose, save } from "@tauri-apps/plugin-dialog";
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import { commands } from "$lib/commands";
   import { label, mac, matches, type Shortcut } from "$lib/keys";
@@ -272,7 +272,11 @@
       (selection.selected.size ? ` · ${selection.selected.size} selected` : ""),
   );
 
-  let libraries = $derived(libraryCounts(rows));
+  /** the .bib files of the library as last read (the status), each with why it could not be read, if not */
+  let files = $state<{ bib: string; error: string | null }[]>([]);
+  let libraries = $derived(libraryCounts(files, rows));
+  /** the libraries chosen (all: none chosen) that could not be read */
+  let unreadShown = $derived(libraries.filter((l) => l.error && (!layout.library.bibs.length || layout.library.bibs.includes(l.bib))));
 
   /** The order from its menu above the list (the simple list has no headers): the library's, or a column's, the
    *  column chosen first as a click on its header sorts it, then ascending or descending. */
@@ -486,9 +490,10 @@
       invoke<string[][]>("duplicates"),
       invoke<Dated[]>("added"),
     ]);
-    // the library tab keeps the .bib files still there; the selection and the tabs, the papers
-    if (rows.length && layout.library.bibs.some((b) => !rows.some((r) => r.bib === b)))
-      layout.library.bibs = layout.library.bibs.filter((b) => rows.some((r) => r.bib === b));
+    files = status.state === "ready" ? status.libraries : [];
+    // the library tab keeps the .bib files still there (with no paper too); the selection and the tabs, the papers
+    const there = (bib: string) => files.some((f) => f.bib === bib);
+    if (layout.library.bibs.some((b) => !there(b))) layout.library.bibs = layout.library.bibs.filter(there);
     selection.prune(byId.keys());
     const gone = layout.open.filter((id) => !byId.has(id));
     if (gone.length) closePapers(gone);
@@ -1236,6 +1241,22 @@
     layout.library = without(layout.library, chip);
   }
 
+  /** A .bib of the library that could not be read, found elsewhere (Locate…): in its place in the library. */
+  async function locate(bib: string) {
+    const to = await choose({ title: `Locate ${fileName(bib)}`, filters: [{ name: "BibTeX", extensions: ["bib"] }] });
+    if (typeof to === "string") replaceBib(bib, to);
+  }
+
+  /** A .bib of the library put in the place of another, or taken out of the library (none): the settings change,
+   *  the library is read again. */
+  async function replaceBib(from: string, to: string | null) {
+    try {
+      await invoke("replace_bib", { from, to });
+    } catch (err) {
+      say(String(err));
+    }
+  }
+
   /** A tab to the front. */
   async function activate(id: string) {
     if (await leave(id)) toFront(id);
@@ -1305,6 +1326,8 @@
           layout.library.bibs = chooseLibrary(layout.library.bibs, bib, toggle);
           showLibrary();
         }}
+        onlocate={locate}
+        onremove={(bib) => replaceBib(bib, null)}
         onview={(v) => {
           layout.library.view = v;
           showLibrary();
@@ -1405,6 +1428,15 @@
           <p class="empty">
             No library yet. <button class="link" onclick={() => invoke("open_welcome")}>Set up a library</button>
           </p>
+        {:else if unreadShown.length && !shown.length}
+          <!-- a library chosen that could not be read: why, and what to do -->
+          {#each unreadShown as library (library.bib)}
+            <p class="empty error" title={library.bib}>
+              {fileName(library.bib)} cannot be read: {library.error}.
+              <button class="link" onclick={() => locate(library.bib)}>Locate…</button>
+              <button class="link" onclick={() => replaceBib(library.bib, null)}>Remove from the library</button>
+            </p>
+          {/each}
         {:else if !rows.length}
           <p class="empty">No paper yet.</p>
         {:else if matched && !shown.length}

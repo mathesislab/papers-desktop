@@ -28,15 +28,23 @@
   /** a file to import, while the .bib it goes into is chosen */
   let importing = $state<{ file: string; bib: string } | null>(null);
 
-  onMount(() => {
+  /** the .bib files of the library as last read, each with why it could not be read, if not */
+  let read = $state<{ bib: string; error: string | null }[]>([]);
+  const libraryRead = (status: Status) => {
+    if (status.state !== "ready") return;
+    read = status.libraries;
     listWriters().then((w) => (writers = w));
+  };
+
+  onMount(() => {
+    invoke<Status>("status").then(libraryRead);
     toggle("library-beside").then((on) => (beside = on));
     const unlistenToggle = onToggle((t, on) => t === "library-beside" && (beside = on));
     const unlisten = [
       // the panel hidden, or its folder chosen, in the main window
       listen("downloads", syncDownloads),
       // the library read again: a .bib added, or a papers library opened
-      listen<Status>("status", (e) => e.payload.state === "ready" && listWriters().then((w) => (writers = w))),
+      listen<Status>("status", (e) => libraryRead(e.payload)),
     ];
     return () => {
       unlistenToggle();
@@ -44,11 +52,18 @@
     };
   });
 
-  function writtenBy(file: string): Writer | undefined {
+  /** A path of the settings as the library has it: ~ expanded. */
+  function expanded(file: string): string {
     const home = prefs.home;
-    const path = home && file.startsWith("~/") ? home + file.slice(1) : file;
-    return writers.find((w) => w.bib === path);
+    return home && file.startsWith("~/") ? home + file.slice(1) : file;
   }
+
+  function writtenBy(file: string): Writer | undefined {
+    return writers.find((w) => w.bib === expanded(file));
+  }
+
+  /** Why a .bib of the settings could not be read, if it could not. */
+  const unread = (file: string) => read.find((r) => r.bib === expanded(file))?.error ?? null;
 
   async function addBibs() {
     const picked = await open({
@@ -156,7 +171,9 @@
         <span class="file" title={file}>
           <span>{fileName(file)}</span>
           <span class="path">{folder(file)}</span>
-          {#if writtenBy(file)}
+          {#if unread(file)}
+            <span class="path error">Cannot be read: {unread(file)}</span>
+          {:else if writtenBy(file)}
             {@const writer = writtenBy(file)!}
             <span class="path" class:error={writer.kind === "papers-missing" || writer.problem !== null}>
               {writer.problem ??

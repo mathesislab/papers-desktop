@@ -41,7 +41,8 @@ export type Found = { hits: Hit[]; total: number; years: YearCount[] };
 
 export type Status =
   | { state: "loading" }
-  | { state: "ready"; count: number }
+  /** `libraries`: the .bib files of the settings, in their order; `error`: why one could not be read (left out) */
+  | { state: "ready"; count: number; libraries: { bib: string; error: string | null }[] }
   /** no .bib file in the settings: the welcome window sets up a library */
   | { state: "no-library" }
   | { state: "failed"; error: string };

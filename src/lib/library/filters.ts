@@ -137,11 +137,15 @@ export function viewCounts(rows: Row[], lists: Lists, bibs: string[]): Record<Vi
   };
 }
 
-/** The .bib files of the rows, with their number of papers, in the order they first come. */
-export function libraryCounts(rows: Row[]): { bib: string; count: number }[] {
+/** A .bib file of the library, with its number of papers; `error`: why it could not be read (it has none then). */
+export type Library = { bib: string; count: number; error: string | null };
+
+/** The .bib files of the library (`files`, in the order of the settings), with their number of papers among the
+ *  rows: one with none is there too (a new .bib), and one that could not be read, with why. */
+export function libraryCounts(files: { bib: string; error: string | null }[], rows: Row[]): Library[] {
   const counts = new Map<string, number>();
   for (const r of rows) counts.set(r.bib, (counts.get(r.bib) ?? 0) + 1);
-  return [...counts].map(([bib, count]) => ({ bib, count }));
+  return files.map(({ bib, error }) => ({ bib, count: counts.get(bib) ?? 0, error }));
 }
 
 /**
