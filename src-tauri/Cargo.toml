@@ -28,7 +28,7 @@ papers-rs = { git = "https://github.com/mathesislab/papers-rs" }
 tauri-plugin-pdfkit = { git = "https://github.com/mathesislab/tauri-plugin-pdfkit" }
 # a panic logged, told, and kept to its command or item (papers-write's
 # crates/guard, shared by the Papers apps)
-papers-guard = { git = "https://github.com/mathesislab/papers-write", rev = "ce7db373acf2a3db14e5cc0905b9f7943b2c6d83" }
+papers-guard = { git = "https://github.com/mathesislab/papers-write", tag = "v0.9.2" }
 papers-feeds = { version = "0.1.0", path = "../crates/feeds" }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 tempfile = "3"
