@@ -266,7 +266,7 @@ fn newest(item: &Item) -> DateTime<Utc> {
 
 /// Spans with the text in `ranges` (of their text joined) marked too, the
 /// neighbouring spans of a kind joined.
-fn overlay(spans: Vec<Span>, ranges: &[Range<usize>]) -> Vec<Span> {
+pub(crate) fn overlay(spans: Vec<Span>, ranges: &[Range<usize>]) -> Vec<Span> {
     let mut out: Vec<Span> = Vec::new();
     let mut at = 0;
     for span in spans {

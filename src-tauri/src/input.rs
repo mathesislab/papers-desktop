@@ -87,7 +87,7 @@ pub fn classify(text: &str) -> Input {
 
 /// The path that a text is, if it looks like one: absolute or with `~`, a `file://` link,
 /// quoted, or with its spaces escaped as a terminal writes them.
-fn path_of(text: &str) -> Option<PathBuf> {
+pub(crate) fn path_of(text: &str) -> Option<PathBuf> {
     let quoted = |q: char| text.len() > 1 && text.starts_with(q) && text.ends_with(q);
     let text = if quoted('"') || quoted('\'') {
         &text[1..text.len() - 1]

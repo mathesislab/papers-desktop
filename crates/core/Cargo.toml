@@ -18,3 +18,4 @@ papers-guard = { git = "https://github.com/mathesislab/papers-write", tag = "v0.
 
 [dev-dependencies]
 tempfile = "3"
+proptest = "1"

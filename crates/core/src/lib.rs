@@ -11,6 +11,8 @@ mod fields;
 mod item;
 mod likeness;
 mod preprint;
+#[cfg(test)]
+mod properties;
 mod query;
 mod record;
 mod redact;

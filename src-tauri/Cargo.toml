@@ -51,3 +51,5 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
 
+[dev-dependencies]
+proptest = "1"

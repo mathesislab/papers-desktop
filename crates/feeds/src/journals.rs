@@ -38,7 +38,7 @@ pub fn journal_key(title: &str) -> String {
 }
 
 /// The ISSNs of a text (`0022-1430, 1727-5652`), canonical.
-fn issns_in(text: &str) -> Vec<String> {
+pub(crate) fn issns_in(text: &str) -> Vec<String> {
     ISSN.find_iter(text)
         .filter_map(|m| canonical_issn(m.as_str()))
         .collect()

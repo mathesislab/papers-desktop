@@ -238,7 +238,7 @@ pub struct Page {
 /// (`/doi/full/10.1002/…`, `/content/10.1101/…v4.full.pdf`, `/article/10.1088/…/pdf`), without
 /// the parts of the path after it that name a view of the article or its version. A guess, for
 /// when the page gives no DOI or cannot be read.
-fn link_doi(url: &str) -> Option<String> {
+pub(crate) fn link_doi(url: &str) -> Option<String> {
     /// the last parts of a path that name a view of an article, not a part of its DOI
     const VIEWS: [&str; 18] = [
         "full",
@@ -285,7 +285,7 @@ fn link_doi(url: &str) -> Option<String> {
     doi_of(doi)
 }
 
-fn strip_suffix_ignore_case<'a>(text: &'a str, suffix: &str) -> &'a str {
+pub(crate) fn strip_suffix_ignore_case<'a>(text: &'a str, suffix: &str) -> &'a str {
     match text.len().checked_sub(suffix.len()) {
         Some(at) if text.is_char_boundary(at) && text[at..].eq_ignore_ascii_case(suffix) => {
             &text[..at]

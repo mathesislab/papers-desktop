@@ -45,6 +45,8 @@ mod openalex;
 mod opml;
 mod parse;
 mod pdf;
+#[cfg(test)]
+mod properties;
 pub mod query;
 mod rating;
 mod rules;

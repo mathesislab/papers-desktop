@@ -195,7 +195,7 @@ pub(crate) fn abstract_text(html: &str) -> String {
 }
 
 /// The authors of names, one or several per name (Wiley's blob, arXiv's list).
-fn split_authors<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+pub(crate) fn split_authors<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
     names
         .into_iter()
         .flat_map(|name| AUTHOR_SEP.split(name))
@@ -208,7 +208,7 @@ fn split_authors<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
 /// The authors and abstract of Copernicus's description, whose lines are
 /// `<b>title</b><br>authors<br>citation<br>abstract`; None for another layout
 /// (the citation line, with its doi.org link, says it is this one).
-fn copernicus_byline(description: &str) -> Option<(Vec<String>, Option<String>)> {
+pub(crate) fn copernicus_byline(description: &str) -> Option<(Vec<String>, Option<String>)> {
     let decoded = html_escape::decode_html_entities(description);
     let lines: Vec<String> = BR.split(&decoded).map(plain).collect();
     if lines.len() < 4 || !lines[2].contains("doi.org/") {
