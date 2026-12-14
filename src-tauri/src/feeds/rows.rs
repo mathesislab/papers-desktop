@@ -215,7 +215,8 @@ pub fn view(feeds: &Feeds, matching: Matching, request: &ViewRequest) -> FeedVie
             unread: FeedGroups::of(view.counts.unread, &rows.titles),
             views: view.counts.views,
         },
-        rows: view.rows.into_iter().map(|row| rows.row(row)).collect(),
+        // a row whose making fails (a panic) left out, the others kept
+        rows: view.rows.into_iter().filter_map(|row| rows.isolated(row)).collect(),
     }
 }
 
@@ -232,6 +233,13 @@ impl<'a> Rows<'a> {
             .map(|s| (s.id.as_str(), title_of(s)))
             .collect();
         Rows { feeds, titles }
+    }
+
+    /// `row`, none if it fails (a panic): that row left out of a list, the
+    /// others kept.
+    pub fn isolated(&self, row: papers_feeds::Row) -> Option<FeedRow> {
+        let what = format!("the row of {}", row.id);
+        papers_guard::isolated(what, || self.row(row))
     }
 
     /// The row of the list of a crate's row.
@@ -314,7 +322,12 @@ pub fn detail(
         r#abstract: row.r#abstract,
         abstract_from_feed: item.summary.is_some() && !feeds.abstract_from_work(item),
         abstract_pending: feeds.pending(item).is_some(),
-        content: (item.content.as_deref()).map(|html| safe_html(html, item.url.as_deref())),
+        // the content, the versions and the links that fail (a panic) left
+        // out, the rest of the item shown
+        content: (item.content.as_deref()).and_then(|html| {
+            let what = format_args!("the content of {id}");
+            papers_guard::isolated(what, || safe_html(html, item.url.as_deref()))
+        }),
         editorial: item.editorial,
         sources: (feeds.subscriptions_of(item).into_iter())
             .map(|s| SourceOf {
@@ -323,14 +336,20 @@ pub fn detail(
                 kind: s.settings.kind,
             })
             .collect(),
-        versions: (item.versions.iter())
-            .map(|v| VersionOf {
-                doi: v.doi.clone(),
-                stage: v.stage,
-                item: item_of_doi(feeds, &v.doi, &item.id).map(|i| i.id.clone()),
-            })
-            .collect(),
-        links: item.links.iter().map(|l| linked(feeds, l)).collect(),
+        versions: papers_guard::isolated(format_args!("the versions of {id}"), || {
+            (item.versions.iter())
+                .map(|v| VersionOf {
+                    doi: v.doi.clone(),
+                    stage: v.stage,
+                    item: item_of_doi(feeds, &v.doi, &item.id).map(|i| i.id.clone()),
+                })
+                .collect()
+        })
+        .unwrap_or_default(),
+        links: papers_guard::isolated(format_args!("the links of {id}"), || {
+            item.links.iter().map(|l| linked(feeds, l)).collect()
+        })
+        .unwrap_or_default(),
         covered_by: (feeds.covered_by(&item.id).into_iter())
             .map(|post| Post {
                 id: post.id.clone(),

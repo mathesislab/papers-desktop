@@ -156,15 +156,19 @@ impl Likeness {
     /// left out.
     pub fn of(library: &Library, skip: &[PathBuf]) -> Likeness {
         let kept = (library.items().iter()).filter(|item| !skip.contains(&item.bib));
-        Likeness::build(kept.map(|item| {
-            let entry = library.entry(&item.id);
-            let r#abstract = entry.and_then(|e| field(&e.entry, &["abstract"]));
-            Doc {
-                id: item.id.clone(),
-                title: item.title.clone(),
-                r#abstract: r#abstract.unwrap_or_default(),
-                keywords: item.keywords.clone(),
-            }
+        // a paper whose reading fails (a panic) left out of the index, the
+        // others kept
+        Likeness::build(kept.filter_map(|item| {
+            papers_guard::isolated(format_args!("the likeness of {}", item.id), || {
+                let entry = library.entry(&item.id);
+                let r#abstract = entry.and_then(|e| field(&e.entry, &["abstract"]));
+                Doc {
+                    id: item.id.clone(),
+                    title: item.title.clone(),
+                    r#abstract: r#abstract.unwrap_or_default(),
+                    keywords: item.keywords.clone(),
+                }
+            })
         }))
     }
 

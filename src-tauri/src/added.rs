@@ -129,71 +129,79 @@ fn updated(
     }
     let mut next = known.clone();
     for (bib, papers) in by_bib {
-        let before = known.get(bib);
-        let first = before.is_none();
-        let here: HashSet<&str> = papers.iter().map(|p| p.key.as_str()).collect();
-        let mut keys: BTreeMap<String, Seen> = BTreeMap::new();
-        let mut new: Vec<&Paper> = Vec::new();
-        for paper in papers {
-            match before.and_then(|b| b.get(&paper.key)) {
-                Some(seen) => {
-                    keys.insert(
-                        paper.key.clone(),
-                        Seen {
-                            added: seen.added,
-                            identity: paper.identity.clone(),
-                        },
-                    );
-                }
-                None => new.push(paper),
-            }
-        }
-        // the keys gone: one of them may be the same paper under a new key
-        let mut gone: Vec<&Seen> = before
-            .into_iter()
-            .flatten()
-            .filter(|(key, _)| !here.contains(key.as_str()))
-            .map(|(_, seen)| seen)
-            .collect();
-        let mut undated: Vec<&Paper> = Vec::new();
-        for paper in new {
-            match gone
-                .iter()
-                .position(|seen| seen.identity.same_paper(&paper.identity))
-            {
-                Some(i) => {
-                    let seen = gone.remove(i);
-                    keys.insert(
-                        paper.key.clone(),
-                        Seen {
-                            added: seen.added,
-                            identity: paper.identity.clone(),
-                        },
-                    );
-                }
-                None => undated.push(paper),
-            }
-        }
-        if !undated.is_empty() {
-            let times = history(bib);
-            for paper in undated {
-                let added = times.get(&paper.key).copied().or_else(|| {
-                    if first {
-                        paper.pdf.as_deref().and_then(modified)
-                    } else {
-                        Some(now)
+        // a .bib whose dating fails (a panic) keeps the dates it had (never
+        // now, or a PDF's: they would be saved), the others dated
+        let what = format_args!("the dates added of {}", bib.display());
+        let dated = papers_guard::isolated(what, || {
+            let before = known.get(bib);
+            let first = before.is_none();
+            let here: HashSet<&str> = papers.iter().map(|p| p.key.as_str()).collect();
+            let mut keys: BTreeMap<String, Seen> = BTreeMap::new();
+            let mut new: Vec<&Paper> = Vec::new();
+            for paper in papers {
+                match before.and_then(|b| b.get(&paper.key)) {
+                    Some(seen) => {
+                        keys.insert(
+                            paper.key.clone(),
+                            Seen {
+                                added: seen.added,
+                                identity: paper.identity.clone(),
+                            },
+                        );
                     }
-                });
-                keys.insert(
-                    paper.key.clone(),
-                    Seen {
-                        added,
-                        identity: paper.identity.clone(),
-                    },
-                );
+                    None => new.push(paper),
+                }
             }
+            // the keys gone: one of them may be the same paper under a new key
+            let mut gone: Vec<&Seen> = before
+                .into_iter()
+                .flatten()
+                .filter(|(key, _)| !here.contains(key.as_str()))
+                .map(|(_, seen)| seen)
+                .collect();
+            let mut undated: Vec<&Paper> = Vec::new();
+            for paper in new {
+                match gone
+                    .iter()
+                    .position(|seen| seen.identity.same_paper(&paper.identity))
+                {
+                    Some(i) => {
+                        let seen = gone.remove(i);
+                        keys.insert(
+                            paper.key.clone(),
+                            Seen {
+                                added: seen.added,
+                                identity: paper.identity.clone(),
+                            },
+                        );
+                    }
+                    None => undated.push(paper),
+                }
+            }
+            if !undated.is_empty() {
+                let times = history(bib);
+                for paper in undated {
+                    let added = times.get(&paper.key).copied().or_else(|| {
+                        if first {
+                            paper.pdf.as_deref().and_then(modified)
+                        } else {
+                            Some(now)
+                        }
+                    });
+                    keys.insert(
+                        paper.key.clone(),
+                        Seen {
+                            added,
+                            identity: paper.identity.clone(),
+                        },
+                    );
+                }
+            }
+            keys
+        });
+        if let Some(keys) = dated {
+            next.insert(bib.to_path_buf(), keys);
         }
-        next.insert(bib.to_path_buf(), keys);
     }
     next
 }
@@ -434,6 +442,30 @@ mod tests {
             no_history,
         );
         assert_eq!(dates(&known, "/l/b.bib"), [("b".into(), Some(4e9))]);
+    }
+
+    /// A .bib whose dating fails (a panic) keeps the dates it had, never
+    /// now; the others are dated.
+    #[test]
+    fn a_bib_that_fails_keeps_its_dates() {
+        let known = updated(
+            &Known::new(),
+            &library(&[paper("/l/a.bib", "a", None, "a (2000)")]),
+            1e9,
+            no_history,
+        );
+        let papers = [
+            paper("/l/a.bib", "a", None, "a (2000)"),
+            paper("/l/a.bib", "b", None, "b (2000)"),
+            paper("/l/c.bib", "c", None, "c (2000)"),
+        ];
+        let known = updated(&known, &library(&papers), 2e9, |bib| {
+            assert!(bib != Path::new("/l/a.bib"), "TEST: a history that fails");
+            HashMap::from([("c".to_string(), 1.5e9)])
+        });
+        // as it was: "a" undated (a first read with no history), "b" not in it
+        assert_eq!(dates(&known, "/l/a.bib"), [("a".into(), None)]);
+        assert_eq!(dates(&known, "/l/c.bib"), [("c".into(), Some(1.5e9))]);
     }
 
     #[test]

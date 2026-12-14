@@ -268,10 +268,13 @@ pub fn search_works(
 ) -> std::result::Result<Page, String> {
     let url = search_url(resolved, order, cursor, access)?;
     let list: List = get_json(http, &url)?.unwrap_or_default();
+    // a work whose reading fails (a panic) left out, the others kept
     let entries = list
         .results
         .iter()
-        .map(|w| w.entry(FOUND, ItemKind::Paper))
+        .filter_map(|w| {
+            papers_guard::isolated("a work found", || w.entry(FOUND, ItemKind::Paper))
+        })
         .collect();
     Ok(Page {
         entries,

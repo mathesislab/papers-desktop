@@ -18,6 +18,8 @@ pub(crate) struct BibEntry {
     pub raw: String,
     /// where `raw` is in the file, in bytes
     pub span: Range<usize>,
+    /// the line (from 1) `raw` starts on
+    pub line: usize,
     /// the linked files, absolute
     pub files: Vec<PathBuf>,
     /// the .bib file
@@ -140,12 +142,23 @@ pub(crate) fn parse(bib: &Path, src: &str) -> std::result::Result<Parsed, (usize
         };
         dropped.push(Dropped { bib: bib.to_path_buf(), key, field, line: line_at(src, at), message, at });
     };
-    // the key, the text and the file links of each entry, in the order of the file
+    // the key, the text and the file links of each entry, in the order of the
+    // file; one whose reading fails (a panic) left out as one the parser
+    // cannot read is, the others kept
     let dir = bib.parent().unwrap_or(Path::new("."));
-    let located: Vec<_> = raw
-        .entries
-        .iter()
-        .map(|e| {
+    let mut entries = Vec::new();
+    // the lines counted on from the entry before (in the order of the file)
+    let (mut counted, mut line) = (0, 1);
+    for e in &raw.entries {
+        let key = e.v.key.v.to_string();
+        let start = e.span.start.min(src.len());
+        if start < counted {
+            (counted, line) = (0, 1);
+        }
+        line += src.as_bytes()[counted..start].iter().filter(|&&b| b == b'\n').count();
+        counted = start;
+        let what = format!("{key} of {}", bib.display());
+        let entry = papers_guard::isolated(what, || {
             let file =
                 e.v.fields
                     .iter()
@@ -153,25 +166,29 @@ pub(crate) fn parse(bib: &Path, src: &str) -> std::result::Result<Parsed, (usize
             let files = file.map_or_else(Vec::new, |f| {
                 file_links(field_text(&src[f.value.span.clone()]), dir)
             });
-            (
-                e.v.key.v.to_string(),
-                entry_span(src, e.span.clone()),
-                files,
-            )
-        })
-        .collect();
-    let entries = located
-        .into_iter()
-        .filter_map(|(key, span, files)| {
+            let span = entry_span(src, e.span.clone());
             Some(BibEntry {
                 entry: typed.get(&key)?.clone(),
                 raw: src[span.clone()].to_string(),
+                line,
                 span,
                 files,
                 bib: bib.to_path_buf(),
             })
-        })
-        .collect();
+        });
+        match entry {
+            Some(Some(entry)) => entries.push(entry),
+            Some(None) => {}
+            None => dropped.push(Dropped {
+                bib: bib.to_path_buf(),
+                line,
+                at: e.span.start,
+                key,
+                field: None,
+                message: "an internal error".to_string(),
+            }),
+        }
+    }
     Ok(Parsed { entries, dropped })
 }
 
@@ -257,6 +274,15 @@ fn unescape(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The line of each entry, counted on from the one before.
+    #[test]
+    fn lines_of_entries() {
+        let src = "@article{a, title = {é\n—}}\n\n@misc{b, title = {B}}\n@misc{c,}";
+        let parsed = parse(Path::new("/lib/x.bib"), src).unwrap();
+        let lines: Vec<_> = parsed.entries.iter().map(|e| (e.entry.key.as_str(), e.line)).collect();
+        assert_eq!(lines, [("a", 1), ("b", 4), ("c", 5)]);
+    }
 
     #[test]
     fn links() {

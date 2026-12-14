@@ -70,11 +70,16 @@ impl Feeds {
         let new = self.items().iter().filter(|i| !known.contains(&i.id));
         let decided: Vec<(String, Action)> = new
             .filter(|item| self.mark(&item.id).is_none())
+            // an item whose check fails (a panic) left untriaged (new), the
+            // others triaged
             .filter_map(|item| {
-                let seen = self.seen(item);
-                let matches = |q| seen.record.check(q, Matching::WordStart).is_some();
-                let rule = rules.iter().find(|(query, _)| matches(query));
-                rule.map(|&(_, action)| (item.id.clone(), action))
+                papers_guard::isolated(format_args!("the rules for {}", item.id), || {
+                    let seen = self.seen(item);
+                    let matches = |q| seen.record.check(q, Matching::WordStart).is_some();
+                    let rule = rules.iter().find(|(query, _)| matches(query));
+                    rule.map(|&(_, action)| (item.id.clone(), action))
+                })
+                .flatten()
             })
             .collect();
         let at = (self.now)();

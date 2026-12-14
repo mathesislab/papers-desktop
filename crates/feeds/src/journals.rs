@@ -83,7 +83,14 @@ pub fn library_journals<'a>(
 ) -> Vec<LibraryJournal> {
     let mut journals: HashMap<String, Counted> = HashMap::new();
     for (at, (title, issn)) in papers.into_iter().enumerate() {
-        let key = journal_key(title);
+        // a paper whose journal fails (a panic) not counted, the others kept
+        let read = papers_guard::isolated(format_args!("the journal {title}"), || {
+            let issns = issn.map(issns_in).unwrap_or_default();
+            (journal_key(title), issns)
+        });
+        let Some((key, issns)) = read else {
+            continue;
+        };
         if key.is_empty() {
             continue;
         }
@@ -91,7 +98,7 @@ pub fn library_journals<'a>(
         counted.papers += 1;
         let written = title.replace(['{', '}'], "").trim().to_string();
         count(&mut counted.titles, written, at);
-        for issn in issn.map(issns_in).unwrap_or_default() {
+        for issn in issns {
             count(&mut counted.issns, issn, at);
         }
     }

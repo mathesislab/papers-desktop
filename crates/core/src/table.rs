@@ -80,29 +80,35 @@ impl Library {
     pub fn tags(&self) -> Vec<TagCount> {
         // a tag written differently ("AMOC", "amoc") is one tag, named as
         // written first
+        // the tags of an item whose reading fails (a panic) not counted, the
+        // others kept
         let mut tags: BTreeMap<String, TagCount> = BTreeMap::new();
         for item in self.ordered() {
-            let mut seen = BTreeSet::new();
-            for tag in &item.keywords {
-                if seen.insert(fold(tag)) {
-                    tags.entry(fold(tag))
-                        .or_insert_with(|| TagCount::new(tag))
-                        .count += 1;
+            papers_guard::isolated(format_args!("the tags of {}", item.id), || {
+                let mut seen = BTreeSet::new();
+                for tag in &item.keywords {
+                    if seen.insert(fold(tag)) {
+                        tags.entry(fold(tag))
+                            .or_insert_with(|| TagCount::new(tag))
+                            .count += 1;
+                    }
                 }
-            }
+            });
         }
         // after the tags written, whose spelling a parent must not take
         for item in self.ordered() {
-            let mut seen = BTreeSet::new();
-            for tag in &item.keywords {
-                for name in branch(tag) {
-                    if seen.insert(fold(name)) {
-                        tags.entry(fold(name))
-                            .or_insert_with(|| TagCount::new(name))
-                            .under += 1;
+            papers_guard::isolated(format_args!("the tags of {}", item.id), || {
+                let mut seen = BTreeSet::new();
+                for tag in &item.keywords {
+                    for name in branch(tag) {
+                        if seen.insert(fold(name)) {
+                            tags.entry(fold(name))
+                                .or_insert_with(|| TagCount::new(name))
+                                .under += 1;
+                        }
                     }
                 }
-            }
+            });
         }
         let mut tags: Vec<TagCount> = tags.into_values().collect();
         // by the parts between the `/`: "climate-review" sorts before
@@ -125,7 +131,12 @@ impl Library {
         let mut doi: HashMap<String, usize> = HashMap::new();
         let mut title: HashMap<String, usize> = HashMap::new();
         for (i, item) in items.iter().enumerate() {
-            let Identity { doi: d, title: t } = item.identity();
+            // an item whose identity fails (a panic) the same as no other
+            let what = format_args!("the identity of {}", item.id);
+            let Some(Identity { doi: d, title: t }) = papers_guard::isolated(what, || item.identity())
+            else {
+                continue;
+            };
             if let Some(d) = d {
                 let first = *doi.entry(d).or_insert(i);
                 groups.join(first, i);

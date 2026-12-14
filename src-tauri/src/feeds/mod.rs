@@ -300,29 +300,32 @@ impl AppState {
 pub fn index_library(app: &AppHandle, skipped: Vec<PathBuf>) {
     let app = app.clone();
     std::thread::spawn(move || {
-        let state = app.state::<AppState>();
-        let builds = [Store::Feeds, Store::Search].map(|s| (s, s.of(&state).next_build()));
-        let give = |facts: &dyn Fn(Option<&LibraryFacts>) -> LibraryFacts| {
-            for (store, build) in builds {
-                let folder = store.of(&state);
-                if folder.set_library(build, facts) {
-                    folder.tell(&app);
+        // an index that fails (a panic) not given: the facts of before kept
+        papers_guard::isolated("the index of the library", || {
+            let state = app.state::<AppState>();
+            let builds = [Store::Feeds, Store::Search].map(|s| (s, s.of(&state).next_build()));
+            let give = |facts: &dyn Fn(Option<&LibraryFacts>) -> LibraryFacts| {
+                for (store, build) in builds {
+                    let folder = store.of(&state);
+                    if folder.set_library(build, facts) {
+                        folder.tell(&app);
+                    }
                 }
-            }
-        };
-        // the identities at once, with the index of before till it is built
-        let library = state.library.reading();
-        let identities = library.identities();
-        give(&|old| LibraryFacts {
-            likeness: old.and_then(|f| f.likeness.clone()),
-            identities: identities.clone(),
-        });
-        let likeness = Likeness::of(&library, &skipped);
-        let likeness = (!likeness.is_empty()).then(|| Arc::new(likeness));
-        drop(library);
-        give(&|_| LibraryFacts {
-            likeness: likeness.clone(),
-            identities: identities.clone(),
+            };
+            // the identities at once, with the index of before till it is built
+            let library = state.library.reading();
+            let identities = library.identities();
+            give(&|old| LibraryFacts {
+                likeness: old.and_then(|f| f.likeness.clone()),
+                identities: identities.clone(),
+            });
+            let likeness = Likeness::of(&library, &skipped);
+            let likeness = (!likeness.is_empty()).then(|| Arc::new(likeness));
+            drop(library);
+            give(&|_| LibraryFacts {
+                likeness: likeness.clone(),
+                identities: identities.clone(),
+            });
         });
     });
 }
@@ -363,8 +366,9 @@ pub fn watch(app: &AppHandle) {
                 let every = TimeDelta::minutes(minutes.into());
                 let last = state.feeds.last_fetch().ok().flatten();
                 if last.is_none_or(|l| Utc::now() - l.at >= every) {
-                    // a failure is said by the thread of the fetch
-                    let _ = fetch_now(&app, None);
+                    // a failure is said by the thread of the fetch; a panic
+                    // (logged and told) ends that fetch, not the polling
+                    papers_guard::isolated("a fetch of the feeds", || fetch_now(&app, None));
                 }
             }
             std::thread::sleep(TICK);

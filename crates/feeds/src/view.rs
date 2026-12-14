@@ -145,23 +145,27 @@ impl Feeds {
         let mut rows = Vec::new();
         let covering = self.covering();
         for item in self.items() {
-            let seen = self.seen(item);
-            let live = seen.triage() != Triage::Removed;
-            if live {
-                counts.add(item, &seen);
-            }
-            for (name, removed, view) in &views {
-                if (live || *removed) && seen.record.check(view, request.matching).is_some() {
-                    *counts.views.entry(name.to_string()).or_default() += 1;
+            // an item whose reading fails (a panic) left out of the rows,
+            // the others kept (and counted, but for what it was counted in)
+            papers_guard::isolated(format_args!("the item {}", item.id), || {
+                let seen = self.seen(item);
+                let live = seen.triage() != Triage::Removed;
+                if live {
+                    counts.add(item, &seen);
                 }
-            }
-            if !live && !removed {
-                continue;
-            }
-            if let Some(marks) = seen.record.check(&query, request.matching) {
-                let covered_by = covered_by(&covering, item);
-                rows.push((newest(item), self.row(item, seen, &marks, covered_by)));
-            }
+                for (name, removed, view) in &views {
+                    if (live || *removed) && seen.record.check(view, request.matching).is_some() {
+                        *counts.views.entry(name.to_string()).or_default() += 1;
+                    }
+                }
+                if !live && !removed {
+                    return;
+                }
+                if let Some(marks) = seen.record.check(&query, request.matching) {
+                    let covered_by = covered_by(&covering, item);
+                    rows.push((newest(item), self.row(item, seen, &marks, covered_by)));
+                }
+            });
         }
         match request.sort {
             Sort::Newest => rows.sort_by_key(|r| std::cmp::Reverse(r.0)),

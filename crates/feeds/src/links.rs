@@ -419,6 +419,12 @@ impl Feeds {
         let read: Vec<String> = pages(item).map(String::from).collect();
         let source = item.sources[0].entry.source.clone();
         let mut works = Vec::new();
+        // a text or page whose reading fails (a panic) cites nothing, the
+        // post kept
+        let cited = |text: &str, document| {
+            let what = format_args!("the papers cited by {id}");
+            papers_guard::isolated(what, || cited(text, document)).unwrap_or_default()
+        };
         let feed = text.map_or_else(Vec::new, |t| cited(&t, false));
         let mut found = Found {
             links: self.links_of(feed, Via::Feed, http, access, budget, &mut works),
@@ -446,9 +452,13 @@ impl Feeds {
                 works.push(work);
             }
         }
+        // a work whose reading fails (a panic) left out, the others kept
         let papers: Vec<_> = works
             .iter()
-            .filter_map(|w| w.entry(&source, ItemKind::Paper))
+            .filter_map(|w| {
+                let what = format_args!("a paper of {id}");
+                papers_guard::isolated(what, || w.entry(&source, ItemKind::Paper)).flatten()
+            })
             .collect();
         for doi in papers.iter().filter_map(|e| e.doi.as_ref()) {
             self.ask(Lookup::Crossref(doi));

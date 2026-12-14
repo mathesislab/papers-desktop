@@ -69,13 +69,17 @@ pub fn parse(body: &[u8], base: Option<&str>, subscription: &Subscription) -> Re
     };
     let title = feed.title.as_ref().map(text).filter(|t| !t.is_empty());
     let none = Extra::default();
+    // an entry whose reading fails (a panic) left out, the others kept
     let entries = feed
         .entries
         .into_iter()
-        .map(|e| {
-            let links = e.links.iter().map(|l| l.href.as_str());
-            let extra = extras.of(&e.id, links).unwrap_or(&none);
-            entry(e, extra, subscription, title.as_deref())
+        .filter_map(|e| {
+            let what = format!("the entry {} of {}", e.id, subscription.id);
+            papers_guard::isolated(what, || {
+                let links = e.links.iter().map(|l| l.href.as_str());
+                let extra = extras.of(&e.id, links).unwrap_or(&none);
+                entry(e, extra, subscription, title.as_deref())
+            })
         })
         .collect();
     Ok(Parsed { title, entries })

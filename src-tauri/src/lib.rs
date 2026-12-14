@@ -766,6 +766,16 @@ fn reload(app: &AppHandle) {
 /// starts from the files as written. Then watch the .bib files, to reload
 /// when one changes.
 fn load(app: &AppHandle) {
+    // a reading that fails (a panic, logged and told) said as failed, not
+    // left loading
+    if papers_guard::isolated("reading the library", || read_library(app)).is_none() {
+        let error = "the library could not be read (an internal error)".to_string();
+        set_status(app, Status::Failed { error });
+    }
+}
+
+/// [`load`], a panic not caught.
+fn read_library(app: &AppHandle) {
     let state = app.state::<AppState>();
     let reload = state.reloads.fetch_add(1, Ordering::SeqCst) + 1;
     set_status(app, Status::Loading);
@@ -829,11 +839,14 @@ fn load(app: &AppHandle) {
 fn date_added(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
-        let state = app.state::<AppState>();
-        let current = || added::current(&state.library.reading());
-        if state.added.update(current, added::from_history) {
-            let _ = app.emit("added", ());
-        }
+        // a dating that fails (a panic) keeps the dates of before
+        papers_guard::isolated("the dates added", || {
+            let state = app.state::<AppState>();
+            let current = || added::current(&state.library.reading());
+            if state.added.update(current, added::from_history) {
+                let _ = app.emit("added", ());
+            }
+        });
     });
 }
 

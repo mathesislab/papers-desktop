@@ -36,7 +36,11 @@ pub(crate) fn crossref(
         if title.is_none() {
             title = (page.items.iter()).find_map(|w| w.container_title.first().cloned());
         }
-        entries.extend((page.items.iter()).filter_map(|w| w.entry(&subscription.id, kind)));
+        // a work whose reading fails (a panic) left out, the others kept
+        entries.extend((page.items.iter()).filter_map(|w| {
+            let what = format_args!("a work of {}", subscription.id);
+            papers_guard::isolated(what, || w.entry(&subscription.id, kind)).flatten()
+        }));
         match next_page(page.next_cursor, page.items.len(), crossref::ROWS) {
             Some(next) => cursor = next,
             None => break,
@@ -66,7 +70,11 @@ pub(crate) fn openalex(
         let url = openalex::sweep_url(filter, published, &cursor, access);
         let page: openalex::List =
             get_json(http, &url)?.ok_or_else(|| redact(&format!("{url}: not found"), &url))?;
-        entries.extend(page.results.iter().map(|w| w.entry(&subscription.id, kind)));
+        // a work whose reading fails (a panic) left out, the others kept
+        entries.extend(page.results.iter().filter_map(|w| {
+            let what = format_args!("a work of {}", subscription.id);
+            papers_guard::isolated(what, || w.entry(&subscription.id, kind))
+        }));
         match next_page(
             page.meta.next_cursor,
             page.results.len(),

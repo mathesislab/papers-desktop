@@ -143,15 +143,20 @@ impl Feeds {
         let now = (self.now)();
         let lookback = TimeDelta::days(self.config.settings.lookback_days.into());
         let since = last.swept.unwrap_or(now - lookback).date_naive();
-        let got = match &subscription.feed {
-            Feed::Rss { url } => read_feed(http, url, subscription, &last.validators),
-            Feed::Crossref { issn } => {
-                sweep::crossref(http, access, subscription, issn, since, lookback)
+        // a source whose reading fails (a panic) failed as one not reached,
+        // the other subscriptions fetched; what is merged is not in it
+        let got = papers_guard::isolated(format_args!("the feed {id}"), || {
+            match &subscription.feed {
+                Feed::Rss { url } => read_feed(http, url, subscription, &last.validators),
+                Feed::Crossref { issn } => {
+                    sweep::crossref(http, access, subscription, issn, since, lookback)
+                }
+                Feed::OpenAlex { filter } => {
+                    sweep::openalex(http, access, subscription, filter, since - lookback)
+                }
             }
-            Feed::OpenAlex { filter } => {
-                sweep::openalex(http, access, subscription, filter, since - lookback)
-            }
-        };
+        })
+        .unwrap_or_else(|| Err("an internal error".to_string()));
         let swept = (!matches!(subscription.feed, Feed::Rss { .. })).then_some(now);
         match got {
             Err(message) => Outcome::Failed(message),

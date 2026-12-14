@@ -256,7 +256,12 @@ impl Feeds {
                 match get_json::<Message<crossref::Work>>(http, &crossref::work_url(doi, access)) {
                     Ok(work) => {
                         self.ask(Lookup::Crossref(doi));
-                        work.and_then(|w| w.message.entry(source, ItemKind::Paper))
+                        // a work whose reading fails (a panic) not added
+                        let what = format_args!("the work of {doi}");
+                        papers_guard::isolated(what, || {
+                            work.and_then(|w| w.message.entry(source, ItemKind::Paper))
+                        })
+                        .flatten()
                     }
                     Err(_) => {
                         budget.stop();
@@ -271,7 +276,12 @@ impl Feeds {
             match get_json::<openalex::Work>(http, &openalex::work_url(doi, access)) {
                 Ok(work) => {
                     self.ask(Lookup::OpenAlex(doi));
-                    let other = work.map(|w| w.entry(source, ItemKind::Paper));
+                    // a work whose reading fails (a panic) not added
+                    let what = format_args!("the work of {doi}");
+                    let other = papers_guard::isolated(what, || {
+                        work.map(|w| w.entry(source, ItemKind::Paper))
+                    })
+                    .flatten();
                     entry = match (entry, other) {
                         (Some(mut e), Some(o)) => {
                             let longer = |s: &Option<String>| s.as_ref().map_or(0, String::len);

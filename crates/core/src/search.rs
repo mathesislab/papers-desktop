@@ -109,12 +109,22 @@ impl Library {
     /// syntax error) is left out and said (`unread`), and does not take the others with it.
     pub fn load_readable(bibs: &[PathBuf]) -> Library {
         let mut unread = Vec::new();
+        // a file whose reading fails (a panic) said unread as well, the others
+        // kept
         let files = (bibs.iter())
-            .filter_map(|bib| match bib::read(bib) {
-                Ok(file) => Some((bib.clone(), file)),
-                Err(error) => {
-                    unread.push(Unread { bib: bib.clone(), error: reason(&error) });
-                    None
+            .filter_map(|bib| {
+                let read = papers_guard::isolated(bib.display(), || bib::read(bib));
+                match read {
+                    Some(Ok(file)) => Some((bib.clone(), file)),
+                    Some(Err(error)) => {
+                        unread.push(Unread { bib: bib.clone(), error: reason(&error) });
+                        None
+                    }
+                    None => {
+                        let error = "an internal error".to_string();
+                        unread.push(Unread { bib: bib.clone(), error });
+                        None
+                    }
                 }
             })
             .collect();
@@ -141,21 +151,41 @@ impl Library {
             *count.entry(e.entry.key.clone()).or_default() += 1;
         }
         let mut seen: HashMap<String, usize> = HashMap::new();
-        let items = entries
-            .iter()
-            .map(|e| {
-                let key = &e.entry.key;
-                let n = seen.entry(key.clone()).or_default();
-                *n += 1;
-                let id = if count[key] > 1 {
-                    format!("{key}#{n}")
-                } else {
-                    key.clone()
-                };
-                Item::from_entry(e, id)
-            })
-            .collect();
-        let mut library = Library::new(items, entries, bibs, snapshots);
+        // the item and the record of each entry; an entry whose reading fails
+        // (a panic) left out with them, said as one the parser cannot read is
+        let (mut items, mut records, mut kept) = (Vec::new(), Vec::new(), Vec::new());
+        for e in entries {
+            let key = &e.entry.key;
+            let n = seen.entry(key.clone()).or_default();
+            *n += 1;
+            let id = if count[key] > 1 {
+                format!("{key}#{n}")
+            } else {
+                key.clone()
+            };
+            let what = format!("{key} of {}", e.bib.display());
+            let read = papers_guard::isolated(what, || {
+                let item = Item::from_entry(&e, id);
+                let record = record((&item, &e));
+                (item, record)
+            });
+            match read {
+                Some((item, record)) => {
+                    items.push(item);
+                    records.push(record);
+                    kept.push(e);
+                }
+                None => dropped.push(Dropped {
+                    line: e.line,
+                    bib: e.bib.clone(),
+                    key: key.clone(),
+                    field: None,
+                    message: "an internal error".to_string(),
+                    at: e.span.start,
+                }),
+            }
+        }
+        let mut library = Library::new(items, records, kept, bibs, snapshots);
         library.dropped = dropped;
         library
     }
@@ -173,11 +203,11 @@ impl Library {
 
     fn new(
         items: Vec<Item>,
+        records: Vec<Record>,
         entries: Vec<BibEntry>,
         bibs: Vec<PathBuf>,
         snapshots: HashMap<PathBuf, Snapshot>,
     ) -> Library {
-        let records = items.iter().zip(&entries).map(record).collect();
         let mut order: Vec<usize> = (0..items.len()).collect();
         order.sort_by_cached_key(|&i| {
             let it = &items[i];
@@ -235,13 +265,18 @@ impl Library {
     pub fn hit(&self, id: &str) -> Option<Hit> {
         self.by_id
             .get(id)
-            .map(|&i| self.marked_hit(i, &Marks::default()))
+            .and_then(|&i| self.isolated_hit(i, &Marks::default()))
     }
 
     /// The BibTeX of an item, formatted.
     pub fn bibtex(&self, id: &str) -> Option<String> {
         let e = self.entry(id)?;
-        Some(e.entry.to_bibtex_string().unwrap_or_else(|_| e.raw.clone()))
+        // one that cannot be formatted (an error, a panic) as it is written:
+        // never left out of what is copied or exported
+        let formatted = papers_guard::isolated(format_args!("the BibTeX of {id}"), || {
+            e.entry.to_bibtex_string().ok()
+        });
+        Some(formatted.flatten().unwrap_or_else(|| e.raw.clone()))
     }
 
     /// The BibTeX of items, formatted, one after another: a .bib file of
@@ -286,9 +321,14 @@ impl Library {
     /// for an empty query.
     pub fn matching(&self, query: &str, matching: Matching) -> Vec<String> {
         let query = Query::parse(query, Schema::default());
+        // an item whose check fails (a panic) left out, the others kept
         self.order
             .iter()
-            .filter(|&&i| self.records[i].check(&query, matching).is_some())
+            .filter(|&&i| {
+                let what = format_args!("the search of {}", self.items[i].id);
+                papers_guard::isolated(what, || self.records[i].check(&query, matching).is_some())
+                    .unwrap_or(false)
+            })
             .map(|&i| self.items[i].id.clone())
             .collect()
     }
@@ -306,16 +346,26 @@ impl Library {
         for &i in &self.order {
             let record = &self.records[i];
             let mut marks = Marks::default();
-            if !terms.iter().all(|t| record.passes(t, matching, &mut marks)) {
+            // an item whose check fails (a panic) left out, the others kept
+            let what = format_args!("the search of {}", self.items[i].id);
+            let passes = papers_guard::isolated(what, || {
+                let passes = terms.iter().all(|t| record.passes(t, matching, &mut marks));
+                let in_years = passes
+                    && year_terms
+                        .iter()
+                        .all(|t| record.passes(t, matching, &mut marks));
+                (passes, in_years)
+            });
+            let Some((passes, in_years)) = passes else {
+                continue;
+            };
+            if !passes {
                 continue;
             }
             if let Some(year) = self.items[i].year {
                 *counts.entry(year).or_insert(0) += 1;
             }
-            if year_terms
-                .iter()
-                .all(|t| record.passes(t, matching, &mut marks))
-            {
+            if in_years {
                 found.push((i, marks));
             }
         }
@@ -339,7 +389,7 @@ impl Library {
             hits: found
                 .into_iter()
                 .take(limit)
-                .map(|(i, marks)| self.marked_hit(i, &marks))
+                .filter_map(|(i, marks)| self.isolated_hit(i, &marks))
                 .collect(),
             years,
         }
@@ -360,7 +410,13 @@ impl Library {
                 .iter()
                 .map(|&i| {
                     let mut marks = Marks::default();
-                    (likeness(&self.records[i], &reference, &mut marks), i, marks)
+                    // one whose likeness fails (a panic) not close, the
+                    // others kept
+                    let what = format_args!("the likeness of {}", self.items[i].id);
+                    let like = papers_guard::isolated(what, || {
+                        likeness(&self.records[i], &reference, &mut marks)
+                    });
+                    (like.unwrap_or(0.0), i, marks)
                 })
                 .collect(),
         };
@@ -375,10 +431,17 @@ impl Library {
             hits: close
                 .into_iter()
                 .take(limit)
-                .map(|(_, i, marks)| self.marked_hit(i, &marks))
+                .filter_map(|(_, i, marks)| self.isolated_hit(i, &marks))
                 .collect(),
             years: Vec::new(),
         }
+    }
+
+    /// `marked_hit`, none if it fails (a panic): that hit left out, the
+    /// others kept.
+    fn isolated_hit(&self, i: usize, marks: &Marks) -> Option<Hit> {
+        let what = format_args!("the hit of {}", self.items[i].id);
+        papers_guard::isolated(what, || self.marked_hit(i, marks))
     }
 
     fn marked_hit(&self, i: usize, marks: &Marks) -> Hit {

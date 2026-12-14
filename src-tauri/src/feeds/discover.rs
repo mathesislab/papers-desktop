@@ -33,9 +33,13 @@ fn library_journals(library: &Library) -> Vec<papers_feeds::LibraryJournal> {
     let fields: Vec<(String, Option<String>)> = library
         .items()
         .iter()
+        // a paper whose fields fail (a panic) not counted, the others kept
         .filter_map(|item| {
-            let journal = library.field(&item.id, &["journal", "journaltitle"])?;
-            Some((journal, library.field(&item.id, &["issn"])))
+            papers_guard::isolated(format_args!("the journal of {}", item.id), || {
+                let journal = library.field(&item.id, &["journal", "journaltitle"])?;
+                Some((journal, library.field(&item.id, &["issn"])))
+            })
+            .flatten()
         })
         .collect();
     papers_feeds::library_journals(fields.iter().map(|(j, issn)| (j.as_str(), issn.as_deref())))

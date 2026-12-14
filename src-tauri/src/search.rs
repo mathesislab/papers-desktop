@@ -75,9 +75,13 @@ fn rows_of(app: &AppHandle, ids: &[String], query: &str) -> Result<Vec<FeedRow>,
     let matching = *state.matching.reading();
     state.search.read(|feeds| {
         let rows = Rows::new(feeds);
+        // a work whose row fails (a panic) left out, the others kept
         (ids.iter())
-            .filter_map(|id| feeds.row_of(id, query, matching))
-            .map(|row| rows.row(row))
+            .filter_map(|id| {
+                let what = format_args!("the row of {id}");
+                papers_guard::isolated(what, || feeds.row_of(id, query, matching)).flatten()
+            })
+            .filter_map(|row| rows.isolated(row))
             .collect()
     })
 }

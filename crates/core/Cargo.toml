@@ -12,6 +12,9 @@ any_ascii = "=0.3.3"
 notify = "8"
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
+# one item of many that fails (a panic) left out, logged and told
+# (papers-write's crates/guard, shared by the Papers apps)
+papers-guard = { git = "https://github.com/mathesislab/papers-write", tag = "v0.8.1" }
 
 [dev-dependencies]
 tempfile = "3"
