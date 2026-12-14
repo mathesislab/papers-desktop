@@ -31,6 +31,7 @@
   import FeedsSidebar from "./FeedsSidebar.svelte";
   import { FEED_ORDER, FEED_SPECS, type FeedColumn } from "./columns";
   import type { Look, Shown } from "$lib/list/columns";
+  import { orKept } from "$lib/kept";
   import SubscribeSheet from "./SubscribeSheet.svelte";
   import {
     SORTS,
@@ -171,11 +172,13 @@
   /** The tab opened: the subscriptions and the saved views. Opening it fetches nothing: the polling, ⇧⌘R and Fetch
    *  do. */
   async function start() {
-    try {
-      [last, subscriptions, views] = await Promise.all([api.lastFetch(), api.subscriptions(), api.savedViews()]);
-    } catch (e) {
-      failure = String(e);
-    }
+    // a part that fails keeps what it had, and is said; the others come
+    const fail = (e: string) => (failure = e);
+    [last, subscriptions, views] = await Promise.all([
+      orKept(api.lastFetch(), last, fail),
+      orKept(api.subscriptions(), subscriptions, fail),
+      orKept(api.savedViews(), views, fail),
+    ]);
   }
 
   async function readKeepDays() {
@@ -208,11 +211,8 @@
 
   /** A fetch read the feeds, or ended: its summary and the subscriptions again. */
   async function readFetch() {
-    try {
-      [last, subscriptions] = await Promise.all([api.lastFetch(), api.subscriptions()]);
-    } catch {
-      // the list says what is wrong
-    }
+    // a part that fails keeps what it had (the list says what is wrong), the other comes
+    [last, subscriptions] = await Promise.all([orKept(api.lastFetch(), last), orKept(api.subscriptions(), subscriptions)]);
   }
 
   let asked = 0;

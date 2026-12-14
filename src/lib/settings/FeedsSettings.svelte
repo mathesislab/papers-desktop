@@ -11,6 +11,7 @@
   import * as feeds from "$lib/feeds/api";
   import type { Feed, FeedSettings, Rule, SourceKind, Suggested, SubscriptionInfo } from "$lib/feeds/api";
   import { since } from "$lib/feeds/items";
+  import { orKept } from "$lib/kept";
   import { SOURCE_KINDS, sourceKinds } from "$lib/feeds/kinds";
   import { feedOf, feedText, sameFeed, subscriptionOf, type FeedType } from "$lib/feeds/subscriptions";
   import { onToggle, setToggle, toggles, type Toggle, type Toggles } from "$lib/toggles";
@@ -77,12 +78,13 @@
   });
 
   async function load() {
-    try {
-      await Promise.all([loadSubscriptions(), toggles().then((on) => (switches = on))]);
-      suggestions = await feeds.suggested();
-    } catch (err) {
-      notify(String(err), true);
-    }
+    // a part that fails keeps what it had, and is said; the others come
+    const fail = (e: string) => notify(e, true);
+    await Promise.all([
+      orKept(loadSubscriptions(), undefined, fail),
+      toggles().then((on) => (switches = { ...switches, ...on })),
+    ]);
+    suggestions = await orKept(feeds.suggested(), suggestions, fail);
   }
 
   async function loadSubscriptions() {

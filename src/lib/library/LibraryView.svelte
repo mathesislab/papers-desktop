@@ -92,6 +92,7 @@
   import { COLUMNS, firstDescending, sortText, type Column, type Sort } from "$lib/library/columns";
   import Table, { value } from "$lib/library/Table.svelte";
   import type { Shown } from "$lib/list/columns";
+  import { orKept } from "$lib/kept";
   import type {
     AddOptions,
     Added,
@@ -490,12 +491,13 @@
 
   /** The library, at start and when its files change. */
   async function loadLibrary() {
+    // a part that fails keeps what it had, the others come
     [rows, tags, recent, duplicates, added] = await Promise.all([
-      invoke<Row[]>("rows"),
-      invoke<TagCount[]>("tags"),
-      invoke<string[]>("recent"),
-      invoke<string[][]>("duplicates"),
-      invoke<Dated[]>("added"),
+      orKept(invoke<Row[]>("rows"), rows),
+      orKept(invoke<TagCount[]>("tags"), tags),
+      orKept(invoke<string[]>("recent"), recent),
+      orKept(invoke<string[][]>("duplicates"), duplicates),
+      orKept(invoke<Dated[]>("added"), added),
     ]);
     files = status.state === "ready" ? status.libraries : [];
     // the library tab keeps the .bib files still there (with no paper too); the selection and the tabs, the papers

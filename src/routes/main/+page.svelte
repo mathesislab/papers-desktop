@@ -13,6 +13,7 @@
   import { commands } from "$lib/commands";
   import { settings as feedSettings } from "$lib/feeds/api";
   import { interestColours } from "$lib/feeds/filters";
+  import { orKept } from "$lib/kept";
   import FeedsView from "$lib/feeds/FeedsView.svelte";
   import { label, mac, matches, zoomStep } from "$lib/keys";
   import { USE_STEP, cleared, restore, stale, type Layout, type Tab } from "$lib/layout";
@@ -161,7 +162,8 @@
   }
 
   async function load() {
-    const [saved, on] = await Promise.all([invoke<Partial<Layout> | null>("layout"), toggles()]);
+    // the layout that cannot be read is the first one; the window shows all the same
+    const [saved, on] = await Promise.all([orKept(invoke<Partial<Layout> | null>("layout"), null), toggles()]);
     layout = restore(saved);
     for (const [name, value] of Object.entries(on)) setToggle(name as Toggle, value);
     loaded = true;
