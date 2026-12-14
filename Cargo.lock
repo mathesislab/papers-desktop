@@ -3316,6 +3316,7 @@ dependencies = [
  "objc2-foundation",
  "papers-core",
  "papers-feeds",
+ "papers-guard",
  "papers-rs",
  "serde",
  "serde_json",
@@ -3371,6 +3372,24 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "papers-guard"
+version = "0.1.0"
+source = "git+https://github.com/mathesislab/papers-write?tag=v0.8.1#5c586b7a21fba3b5aa8c0f74b4225d4b245650ec"
+dependencies = [
+ "papers-guard-macros",
+]
+
+[[package]]
+name = "papers-guard-macros"
+version = "0.1.0"
+source = "git+https://github.com/mathesislab/papers-write?tag=v0.8.1#5c586b7a21fba3b5aa8c0f74b4225d4b245650ec"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

@@ -1107,7 +1107,22 @@ fn tray(app: &AppHandle, hotkey: &str, library_hotkey: &str) -> tauri::Result<()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// The log of the panics: the system's place for the app's logs (where
+/// Console finds them on macOS).
+fn panic_log() -> std::path::PathBuf {
+    let home = dirs::home_dir().unwrap_or_default();
+    let logs = if cfg!(target_os = "macos") {
+        home.join("Library/Logs")
+    } else {
+        dirs::state_dir().unwrap_or_else(|| home.join(".local/state"))
+    };
+    logs.join("papers-desktop").join("panics.log")
+}
+
 pub fn run() {
+    // first: a panic of any thread from now on logged (and told to the
+    // windows once there are some)
+    papers_guard::install(panic_log());
     let context = tauri::generate_context!();
     // the folders of the identifier of before, before the plugins and the
     // webviews read them
@@ -1143,6 +1158,19 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
+            // a panic told to the windows, whose page in view says it
+            // (+layout.svelte), with where it is logged
+            let handle = app.handle().clone();
+            papers_guard::tell_with(move |what| {
+                let logged = papers_guard::log()
+                    .map(|l| format!(". Logged in {}", l.display()))
+                    .unwrap_or_default();
+                let _ = tauri::Emitter::emit(
+                    &handle,
+                    "internal-error",
+                    format!("{what}{logged}"),
+                );
+            });
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 

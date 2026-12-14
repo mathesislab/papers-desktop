@@ -26,6 +26,9 @@ serde_json = "1"
 papers-core = { version = "0.10.4", path = "../crates/core" }
 papers-rs = { git = "https://github.com/mathesislab/papers-rs" }
 tauri-plugin-pdfkit = { git = "https://github.com/mathesislab/tauri-plugin-pdfkit" }
+# a panic logged, told, and kept to its command or item (papers-write's
+# crates/guard, shared by the Papers apps)
+papers-guard = { git = "https://github.com/mathesislab/papers-write", tag = "v0.8.1" }
 papers-feeds = { version = "0.1.0", path = "../crates/feeds" }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 tempfile = "3"
