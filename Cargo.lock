@@ -3425,7 +3425,7 @@ dependencies = [
 [[package]]
 name = "papers-guard"
 version = "0.1.0"
-source = "git+https://github.com/mathesislab/papers-write?tag=v0.8.1#5c586b7a21fba3b5aa8c0f74b4225d4b245650ec"
+source = "git+https://github.com/mathesislab/papers-write?rev=ce7db373acf2a3db14e5cc0905b9f7943b2c6d83#ce7db373acf2a3db14e5cc0905b9f7943b2c6d83"
 dependencies = [
  "papers-guard-macros",
 ]
@@ -3433,7 +3433,7 @@ dependencies = [
 [[package]]
 name = "papers-guard-macros"
 version = "0.1.0"
-source = "git+https://github.com/mathesislab/papers-write?tag=v0.8.1#5c586b7a21fba3b5aa8c0f74b4225d4b245650ec"
+source = "git+https://github.com/mathesislab/papers-write?rev=ce7db373acf2a3db14e5cc0905b9f7943b2c6d83#ce7db373acf2a3db14e5cc0905b9f7943b2c6d83"
 dependencies = [
  "proc-macro2",
  "quote",

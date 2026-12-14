@@ -152,6 +152,13 @@ impl AppState {
 }
 
 /// The matches of a query; without one, the recent papers.
+/// The panics of the start, before any page listened, for the page in view
+/// to say (papers_guard::untold).
+#[papers_guard::command]
+fn untold_errors() -> Vec<String> {
+    papers_guard::untold()
+}
+
 #[papers_guard::command]
 fn search(state: State<AppState>, query: String) -> Found {
     let library = state.library.reading();
@@ -1205,17 +1212,11 @@ pub fn run() {
         )
         .setup(|app| {
             // a panic told to the windows, whose page in view says it
-            // (+layout.svelte), with where it is logged
+            // (+layout.svelte), with where it is logged; those before any
+            // page listened taken by the first in view (untold_errors)
             let handle = app.handle().clone();
             papers_guard::tell_with(move |what| {
-                let logged = papers_guard::log()
-                    .map(|l| format!(". Logged in {}", l.display()))
-                    .unwrap_or_default();
-                let _ = tauri::Emitter::emit(
-                    &handle,
-                    "internal-error",
-                    format!("{what}{logged}"),
-                );
+                let _ = tauri::Emitter::emit(&handle, "internal-error", what);
             });
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -1313,6 +1314,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            untold_errors,
             search,
             closest,
             rows,

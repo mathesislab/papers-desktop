@@ -14,7 +14,7 @@ serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 # one item of many that fails (a panic) left out, logged and told
 # (papers-write's crates/guard, shared by the Papers apps)
-papers-guard = { git = "https://github.com/mathesislab/papers-write", tag = "v0.8.1" }
+papers-guard = { git = "https://github.com/mathesislab/papers-write", rev = "ce7db373acf2a3db14e5cc0905b9f7943b2c6d83" }
 
 [dev-dependencies]
 tempfile = "3"
