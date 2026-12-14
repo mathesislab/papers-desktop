@@ -11,6 +11,7 @@
 //! and years), each work once. A search online is the address of a service without an API
 //! (crates/feeds' `online_url`), which the page opens in the browser.
 
+use crate::{Unpoisoned, UnpoisonedRw};
 use std::sync::Mutex;
 
 use chrono::{TimeZone, Utc};
@@ -56,13 +57,13 @@ impl LastResolved {
     /// What a query asks of OpenAlex: the last one's, else resolved (the
     /// lock not held meanwhile) and kept.
     fn of(&self, query: &str, http: &dyn Http, access: &Access) -> Result<Resolved, String> {
-        if let Some((asked, resolved)) = self.0.lock().unwrap().as_ref()
+        if let Some((asked, resolved)) = self.0.locked().as_ref()
             && asked == query
         {
             return Ok(resolved.clone());
         }
         let resolved = resolve(http, access, &ask(query)?)?;
-        *self.0.lock().unwrap() = Some((query.to_string(), resolved.clone()));
+        *self.0.locked() = Some((query.to_string(), resolved.clone()));
         Ok(resolved)
     }
 }
@@ -71,7 +72,7 @@ impl LastResolved {
 /// marked; those gone are left out.
 fn rows_of(app: &AppHandle, ids: &[String], query: &str) -> Result<Vec<FeedRow>, String> {
     let state = app.state::<AppState>();
-    let matching = *state.matching.read().unwrap();
+    let matching = *state.matching.reading();
     state.search.read(|feeds| {
         let rows = Rows::new(feeds);
         (ids.iter())
@@ -121,7 +122,7 @@ pub async fn search_run(
         ask(&query)?;
         let fresh = cursor.is_none();
         let mut entries = match fresh {
-            true => library_entries(&state.library.read().unwrap(), &library),
+            true => library_entries(&state.library.reading(), &library),
             false => Vec::new(),
         };
         let online = state.requests().and_then(|requests| {

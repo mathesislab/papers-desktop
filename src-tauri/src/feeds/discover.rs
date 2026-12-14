@@ -2,6 +2,7 @@
 //! the library and what follows each, a journal looked up or searched in
 //! OpenAlex, the feed its site links to, the kind of a feed guessed.
 
+use crate::UnpoisonedRw;
 use papers_core::Library;
 use papers_feeds::{Follow, Journal, Network, SiteFeed, Suggested};
 use serde::Serialize;
@@ -51,7 +52,7 @@ pub async fn feeds_suggested() -> Vec<Suggested> {
 pub async fn feeds_library_suggested(app: AppHandle) -> Result<Vec<LibraryJournal>, String> {
     blocking(move || {
         let state = app.state::<AppState>();
-        let journals = library_journals(&state.library.read().unwrap());
+        let journals = library_journals(&state.library.reading());
         state.feeds.journals(|known| {
             journals
                 .iter()

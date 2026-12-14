@@ -1,5 +1,6 @@
 //! The papers used last, opened or copied: the empty panel lists them.
 
+use crate::Unpoisoned;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -42,7 +43,7 @@ impl Recent {
             bib: item.bib.clone(),
             key: item.key.clone(),
         };
-        let mut papers = self.papers.lock().unwrap();
+        let mut papers = self.papers.locked();
         papers.retain(|p| *p != paper);
         papers.insert(0, paper);
         papers.truncate(KEEP);
@@ -50,14 +51,14 @@ impl Recent {
     }
 
     pub fn clear(&self) {
-        let mut papers = self.papers.lock().unwrap();
+        let mut papers = self.papers.locked();
         papers.clear();
         self.save(&papers);
     }
 
     /// The recent papers still in the library, as hits.
     pub fn hits(&self, library: &Library) -> Vec<Hit> {
-        let papers = self.papers.lock().unwrap();
+        let papers = self.papers.locked();
         papers
             .iter()
             .filter_map(|p| library.find(&p.bib, &p.key))

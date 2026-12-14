@@ -2,6 +2,7 @@
 //! summary a command answers, then what follows on a thread of its own; the
 //! last summary and each subscription's last fetch kept.
 
+use crate::Unpoisoned;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -196,7 +197,7 @@ impl FeedsState {
     pub fn begin(&self, only: Option<&str>) -> Begun<'_> {
         let fetching = &self.fetching;
         let reading = (fetching.reading.lock()).unwrap_or_else(PoisonError::into_inner);
-        let in_flight = fetching.in_flight.lock().unwrap().clone();
+        let in_flight = fetching.in_flight.locked().clone();
         if let Some(summary) = in_flight.filter(|_| only.is_none()) {
             return Begun::Joined(summary);
         }
@@ -256,7 +257,7 @@ impl Reading<'_> {
         let whole = only.is_none();
         fetching.keep(whole.then_some(&summary), last, &subscriptions)?;
         if whole {
-            *fetching.in_flight.lock().unwrap() = Some(summary.clone());
+            *fetching.in_flight.locked() = Some(summary.clone());
             ending.in_flight = Some(fetching.in_flight.clone());
         }
         tell(Phase::LookingUp);
@@ -336,7 +337,7 @@ impl Fetching {
 
     /// What is kept of the fetches, read from its file the first time.
     fn fetched(&self) -> Result<MutexGuard<'_, Option<Fetched>>, String> {
-        let mut fetched = self.fetched.lock().unwrap();
+        let mut fetched = self.fetched.locked();
         if fetched.is_none() {
             let kept = match std::fs::read_to_string(&self.path) {
                 // a file that does not parse is started again
@@ -433,7 +434,7 @@ mod tests {
         let kept = phases.clone();
         (
             phases,
-            Arc::new(move |phase| kept.lock().unwrap().push(phase)),
+            Arc::new(move |phase| kept.locked().push(phase)),
         )
     }
 
@@ -470,7 +471,7 @@ mod tests {
         let (read, following) = reading.read(&http, &Access::default(), told).unwrap();
         let summary = following.follow(&state, &http, &Access::default()).unwrap();
         assert_eq!(read, summary, "nothing looked up");
-        let phases = phases.lock().unwrap().clone();
+        let phases = phases.locked().clone();
         assert_eq!(phases, [Phase::Reading, Phase::LookingUp, Phase::Done]);
         assert_eq!(
             (summary.fetched, summary.unchanged, summary.added),
@@ -514,7 +515,7 @@ mod tests {
 
     impl papers_feeds::Http for Meanwhile<'_> {
         fn get(&self, request: &Request) -> Result<Reply, String> {
-            if let Some(change) = self.change.lock().unwrap().take() {
+            if let Some(change) = self.change.locked().take() {
                 change(&self.state.folder);
             }
             self.inner.get(request)
@@ -768,7 +769,7 @@ mod tests {
             scope.spawn(follow).join()
         });
         assert!(panicked.is_err());
-        let phases = phases.lock().unwrap().clone();
+        let phases = phases.locked().clone();
         assert_eq!(phases, [Phase::Reading, Phase::LookingUp, Phase::Done]);
         // the gate let go of, nothing in flight: the next fetch reads the feeds
         let Begun::Reading(reading) = state.begin(None) else {
@@ -778,7 +779,7 @@ mod tests {
         let gone = Recorded::new().fail(TC, "offline");
         drop(reading.read(&gone, &Access::default(), told));
         assert_eq!(
-            phases.lock().unwrap()[..],
+            phases.locked()[..],
             [Phase::Reading, Phase::LookingUp, Phase::Done]
         );
         let Begun::Reading(reading) = state.begin(Some("gone")) else {
@@ -786,6 +787,6 @@ mod tests {
         };
         let (phases, told) = recorded();
         assert!(reading.read(&gone, &Access::default(), told).is_err());
-        assert_eq!(phases.lock().unwrap()[..], [Phase::Reading, Phase::Done]);
+        assert_eq!(phases.locked()[..], [Phase::Reading, Phase::Done]);
     }
 }

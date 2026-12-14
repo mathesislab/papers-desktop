@@ -555,6 +555,8 @@ mod tests {
         }
     }
 
+    use crate::Unpoisoned;
+
     /// The answers of a network that is not there: by the start of the URL, and the URLs asked.
     #[derive(Default)]
     pub struct Canned {
@@ -576,13 +578,13 @@ mod tests {
         }
 
         pub fn asked(&self) -> Vec<String> {
-            self.asked.lock().unwrap().clone()
+            self.asked.locked().clone()
         }
     }
 
     impl Transport for Canned {
         fn get(&self, url: &str, _accept: Option<&str>) -> Result<Response, String> {
-            self.asked.lock().unwrap().push(url.to_string());
+            self.asked.locked().push(url.to_string());
             let lower = url.to_lowercase();
             let (status, content_type, body) = self
                 .answers

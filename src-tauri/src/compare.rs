@@ -4,6 +4,7 @@
 //! and the entry made of the library's with the values chosen. The sheet that adds a paper shows
 //! the one and writes the other.
 
+use crate::UnpoisonedRw;
 use papers_rs::bib::{Bib, Block};
 use papers_rs::merge::{ENTRYTYPE, Merge, Status};
 use serde::Serialize;
@@ -85,7 +86,7 @@ pub fn merged(library: &papers_rs::bib::Entry, new: &papers_rs::bib::Entry, take
 
 /// The two entries: the library's (as written in its .bib file) and the first of the text.
 fn entries(state: &AppState, id: &str, text: &str) -> Result<(papers_rs::bib::Entry, papers_rs::bib::Entry, bool), String> {
-    let library = state.library.read().unwrap();
+    let library = state.library.reading();
     let raw = library.raw(id).ok_or_else(|| format!("{id}: not in the library"))?;
     let files = library.get(id).is_some_and(|it| !it.files.is_empty());
     Ok((entry_of(raw, "The paper")?, entry_of(text, "The BibTeX")?, files))

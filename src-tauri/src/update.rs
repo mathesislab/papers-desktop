@@ -1,5 +1,6 @@
 //! Updates of the app: looked for now and then, installed when asked.
 
+use crate::Unpoisoned;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -53,7 +54,7 @@ impl Updates {
     }
 
     pub fn available(&self) -> Option<Available> {
-        self.found.lock().unwrap().as_ref().map(|u| Available {
+        self.found.locked().as_ref().map(|u| Available {
             version: u.version.clone(),
         })
     }
@@ -83,7 +84,7 @@ pub async fn check(app: &AppHandle) -> Result<Option<Available>, String> {
     let updater = app.updater().map_err(|e| e.to_string())?;
     let update = updater.check().await.map_err(|e| e.to_string())?;
     let updates = app.state::<Updates>();
-    *updates.found.lock().unwrap() = update;
+    *updates.found.locked() = update;
     let available = updates.available();
     crate::show_update(app, available.as_ref());
     let _ = app.emit("update", &available);
@@ -93,7 +94,7 @@ pub async fn check(app: &AppHandle) -> Result<Option<Available>, String> {
 /// Download the update found and install it, telling the progress
 /// (bytes so far, and in all), then start the new version, which shows it.
 pub async fn install(app: &AppHandle) -> Result<(), String> {
-    let update = app.state::<Updates>().found.lock().unwrap().take();
+    let update = app.state::<Updates>().found.locked().take();
     let update = update.ok_or("no update to install")?;
     let mut downloaded = 0;
     let progress = |chunk: usize, total: Option<u64>| {

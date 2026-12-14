@@ -48,6 +48,7 @@ mod fetching;
 mod folder;
 mod rows;
 
+use crate::{Unpoisoned, UnpoisonedRw};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -127,7 +128,7 @@ impl FeedsState {
 
     /// Something done with the journals looked up, opened if they are not yet.
     pub fn journals<T>(&self, work: impl FnOnce(&mut Journals) -> T) -> Result<T, String> {
-        let mut journals = self.journals.lock().unwrap();
+        let mut journals = self.journals.locked();
         if journals.is_none() {
             *journals = Some(Journals::open(&self.folder.dir).map_err(|e| e.to_string())?);
         }
@@ -273,7 +274,7 @@ impl AppState {
     /// The requests, made at the first ask after the start, or after a
     /// change of the address or the key.
     pub fn requests(&self) -> Result<Arc<Requests>, String> {
-        let mut requests = self.requests.lock().unwrap();
+        let mut requests = self.requests.locked();
         if requests.is_none() {
             let access = access(&Settings::load(&self.settings_path)?);
             let http = Paced::new(Network::new()?, Pacing::polite(&access));
@@ -286,7 +287,7 @@ impl AppState {
     /// what the APIs are asked with.
     pub fn saved_settings(&self, old: &Settings, new: &Settings) {
         if access(old) != access(new) {
-            *self.requests.lock().unwrap() = None;
+            *self.requests.locked() = None;
         }
     }
 }
@@ -310,7 +311,7 @@ pub fn index_library(app: &AppHandle, skipped: Vec<PathBuf>) {
             }
         };
         // the identities at once, with the index of before till it is built
-        let library = state.library.read().unwrap();
+        let library = state.library.reading();
         let identities = library.identities();
         give(&|old| LibraryFacts {
             likeness: old.and_then(|f| f.likeness.clone()),
@@ -385,7 +386,7 @@ pub async fn feeds_last_fetch(app: AppHandle) -> Result<Option<FetchSummary>, St
 pub async fn feeds_view(app: AppHandle, request: ViewRequest) -> Result<FeedView, String> {
     blocking(move || {
         let state = app.state::<AppState>();
-        let matching = *state.matching.read().unwrap();
+        let matching = *state.matching.reading();
         (state.feeds.folder).read(|feeds| view(feeds, matching, &request))
     })
     .await
@@ -400,9 +401,9 @@ pub async fn feeds_item(
 ) -> Result<FeedDetail, String> {
     blocking(move || {
         let state = app.state::<AppState>();
-        let matching = *state.matching.read().unwrap();
+        let matching = *state.matching.reading();
         store.of(&state).read(|feeds| {
-            let library = state.library.read().unwrap();
+            let library = state.library.reading();
             detail(feeds, &library, matching, &id, &query)
         })?
     })

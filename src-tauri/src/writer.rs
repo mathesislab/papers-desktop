@@ -17,6 +17,7 @@ mod command;
 
 pub(crate) use command::interactive_login_path;
 
+use crate::{Unpoisoned, UnpoisonedRw};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -278,23 +279,23 @@ impl Writers {
     /// What writes the papers libraries, and the papers command of the
     /// settings, which a command is.
     pub fn configure(&self, choice: WriterChoice, command: PathBuf) {
-        *self.choice.lock().unwrap() = choice;
-        *self.setting.lock().unwrap() = command;
+        *self.choice.locked() = choice;
+        *self.setting.locked() = command;
     }
 
     /// The papers command of the settings, else the one the login shell
     /// finds; kept once found. One not found is looked for again the next
     /// time: it may have been installed since.
     fn command(&self) -> Found {
-        let setting = self.setting.lock().unwrap().clone();
-        if let Some((found_for, papers)) = &*self.found.lock().unwrap()
+        let setting = self.setting.locked().clone();
+        if let Some((found_for, papers)) = &*self.found.locked()
             && *found_for == setting
         {
             return Found::Usable(papers.clone());
         }
         let found = PapersCommand::find(&setting);
         if let Found::Usable(papers) = &found {
-            *self.found.lock().unwrap() = Some((setting, papers.clone()));
+            *self.found.locked() = Some((setting, papers.clone()));
         }
         found
     }
@@ -303,7 +304,7 @@ impl Writers {
     /// there is no trash, the file stays and the error says so.
     fn trash(&self, file: &Path) -> Result<(), WriteError> {
         let failed = |e: String| WriteError::failed(format!("{}: not moved to the trash: {e}", file.display()));
-        if let Some(folder) = &*self.trash.lock().unwrap() {
+        if let Some(folder) = &*self.trash.locked() {
             let name = file.file_name().unwrap_or_default();
             return fs::rename(file, folder.join(name)).map_err(|e| failed(e.to_string()));
         }
@@ -318,17 +319,17 @@ impl Writers {
 
     /// The global configuration of papers that the tests give; none: the user's.
     pub(crate) fn machine(&self) -> Option<MachineConfig> {
-        self.machine.lock().unwrap().clone()
+        self.machine.locked().clone()
     }
 
     /// Forget the papers command found: it is gone, or changed.
     fn forget_command(&self) {
-        *self.found.lock().unwrap() = None;
+        *self.found.locked() = None;
     }
 
     /// What writes the papers libraries.
     fn backend(&self) -> Backend {
-        match *self.choice.lock().unwrap() {
+        match *self.choice.locked() {
             WriterChoice::BuiltIn => {
                 let machine = self.machine();
                 Backend::Ready(Arc::new(Builtin::new(machine)))
@@ -389,7 +390,7 @@ impl Writers {
 
     /// Keep the changes the app wrote, to undo them.
     fn done(&self, changes: Vec<Change>) {
-        let mut history = self.history.lock().unwrap();
+        let mut history = self.history.locked();
         for change in changes {
             let steps = history.entry(change.bib().to_path_buf()).or_default();
             steps.redo.clear();
@@ -400,7 +401,7 @@ impl Writers {
     /// Undo the last change the app wrote to a .bib file, or redo the last
     /// one undone, unless the file changed since.
     fn step(&self, bib: &Path, back: bool) -> Result<(), WriteError> {
-        let mut history = self.history.lock().unwrap();
+        let mut history = self.history.locked();
         let steps = history.entry(bib.to_path_buf()).or_default();
         let (what, from, to) = if back {
             ("undo", &mut steps.undo, &mut steps.redo)
@@ -510,8 +511,7 @@ fn items(state: &AppState, ids: &[String]) -> Result<Vec<Item>, WriteError> {
 fn in_library(state: &AppState, bib: &Path) -> Result<(), WriteError> {
     if state
         .library
-        .read()
-        .unwrap()
+        .reading()
         .bibs()
         .iter()
         .any(|b| b == bib)
@@ -534,7 +534,7 @@ pub(crate) async fn write<T: Send + 'static>(
 ) -> Result<T, WriteError> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let _writing = state.writers.writing.lock().unwrap();
+        let _writing = state.writers.writing.locked();
         let result = op(&state);
         if let Err(e) = &result
             && e.kind == ErrorKind::PapersMissing
@@ -559,7 +559,7 @@ pub(crate) async fn write<T: Send + 'static>(
 pub async fn writers(app: AppHandle) -> Vec<Writer> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let bibs = state.library.read().unwrap().bibs().to_vec();
+        let bibs = state.library.reading().bibs().to_vec();
         let papers = Settings::load(&state.settings_path)
             .ok()
             .and_then(|s| s.papers_dir());
@@ -786,7 +786,7 @@ fn tag(
                 .push(item.key.clone()),
         }
     }
-    let changes = state.library.read().unwrap().set_tags(&native)?;
+    let changes = state.library.reading().set_tags(&native)?;
     state.writers.done(changes);
     for ((_, added, removed), (library, keys)) in commands {
         library
@@ -813,7 +813,7 @@ fn rename(state: &AppState, old: &str, new: &str) -> Result<(), WriteError> {
         return Err(WriteError::failed("A tag needs a name"));
     }
     let tagged: Vec<Item> = {
-        let library = state.library.read().unwrap();
+        let library = state.library.reading();
         let has = |it: &&Item| it.keywords.iter().any(|t| renamed(t, old, new).is_some());
         library.items().iter().filter(has).cloned().collect()
     };
@@ -850,7 +850,7 @@ fn rename(state: &AppState, old: &str, new: &str) -> Result<(), WriteError> {
             }
         }
     }
-    let changes = state.library.read().unwrap().set_tags(&native)?;
+    let changes = state.library.reading().set_tags(&native)?;
     state.writers.done(changes);
     for (library, spellings) in spellings.into_values() {
         // the tags under a tag first, so that a name made by one rename is not
@@ -867,11 +867,11 @@ fn replace(state: &AppState, id: &str, text: &str) -> Result<(), WriteError> {
     let targets = state.writers.targets([item.bib.as_path()])?;
     match targets.papers(&item.bib) {
         Some(library) => {
-            state.library.read().unwrap().check_edit(id, text)?;
+            state.library.reading().check_edit(id, text)?;
             library.writer.edit(&library.folder, &item.key, text)?;
         }
         None => {
-            let changes = state.library.read().unwrap().replace_entry(id, text)?;
+            let changes = state.library.reading().replace_entry(id, text)?;
             state.writers.done(changes);
         }
     }
@@ -934,7 +934,7 @@ pub(crate) fn add(state: &AppState, bib: &Path, text: &str, mut options: AddOpti
                 }
                 None => text,
             };
-            let (changes, added) = state.library.read().unwrap().add_entries(bib, text)?;
+            let (changes, added) = state.library.reading().add_entries(bib, text)?;
             state.writers.done(changes);
             Ok(added)
         }
@@ -955,13 +955,13 @@ fn attach(
     let item = state.item(id).map_err(WriteError::failed)?;
     let pdf = &checked_pdf(pdf)?;
     let targets = state.writers.targets([item.bib.as_path()])?;
-    let raw = state.library.read().unwrap().raw(id).map(str::to_string);
+    let raw = state.library.reading().raw(id).map(str::to_string);
     let changed = text.filter(|t| raw.as_deref().is_none_or(|r| t.trim() != r.trim()));
     match targets.papers(&item.bib) {
         Some(library) => {
             // (the edit first: it keeps the files the entry has, and the PDF is not one yet)
             if let Some(text) = changed {
-                state.library.read().unwrap().check_edit(id, text)?;
+                state.library.reading().check_edit(id, text)?;
                 library.writer.edit(&library.folder, &item.key, text)?;
             }
             match replace {
@@ -974,7 +974,7 @@ fn attach(
         None => {
             check_kept(pdf)?;
             let pdf = [pdf.to_path_buf()];
-            let library = state.library.read().unwrap();
+            let library = state.library.reading();
             let changes = match replace {
                 Some(gone) => library.set_files(id, changed, &replaced(&item.files, gone, &pdf))?,
                 None => library.attach_files(id, changed, &pdf)?,
@@ -1016,7 +1016,7 @@ fn attach_new(
                 Some(gone) => replaced(&item.files, gone, &files),
                 None => item.files.iter().chain(&files).cloned().collect(),
             };
-            let changes = state.library.read().unwrap().set_files(id, None, &order)?;
+            let changes = state.library.reading().set_files(id, None, &order)?;
             state.writers.done(changes);
         }
     }
@@ -1078,11 +1078,11 @@ fn set_links(state: &AppState, id: &str, files: &[PathBuf], delete: &[PathBuf]) 
             library.writer.set_files(&library.folder, &item.key, files, delete)?;
         }
         None => {
-            let changes = state.library.read().unwrap().set_files(id, None, files)?;
+            let changes = state.library.reading().set_files(id, None, files)?;
             state.writers.done(changes);
             // to the trash, those that no other entry links to
             let others: BTreeSet<PathBuf> = {
-                let library = state.library.read().unwrap();
+                let library = state.library.reading();
                 let others = library.items().iter().filter(|it| it.id != id);
                 others.flat_map(|it| it.files.iter().map(|f| real(f))).collect()
             };
@@ -1131,7 +1131,7 @@ fn library_key_of(state: &AppState, bib: &Path, text: &str) -> Result<String, St
         None => KeyFormat::key(),
     };
     let taken: Vec<String> = {
-        let library = state.library.read().unwrap();
+        let library = state.library.reading();
         library.items().iter().filter(|it| it.bib == bib).map(|it| it.key.clone()).collect()
     };
     made_key(&format, &entry, &taken)
@@ -1164,7 +1164,7 @@ fn remove(state: &AppState, ids: &[String], files: &[PathBuf]) -> Result<(), Wri
             }
         }
     }
-    let changes = state.library.read().unwrap().remove_entries(&native)?;
+    let changes = state.library.reading().remove_entries(&native)?;
     state.writers.done(changes);
     for (library, keys, delete) in keys.into_values() {
         library.writer.remove(&library.folder, &keys, &delete)?;
@@ -1178,7 +1178,7 @@ fn remove(state: &AppState, ids: &[String], files: &[PathBuf]) -> Result<(), Wri
 fn trash_files(state: &AppState, items: &[Item], native: &[String], wanted: &BTreeSet<PathBuf>) -> Result<(), WriteError> {
     let removed: BTreeSet<&str> = native.iter().map(String::as_str).collect();
     let kept: BTreeSet<PathBuf> = {
-        let library = state.library.read().unwrap();
+        let library = state.library.reading();
         let others = library.items().iter().filter(|it| !removed.contains(it.id.as_str()));
         others.flat_map(|it| it.files.iter().map(|f| real(f))).collect()
     };
@@ -1224,7 +1224,7 @@ fn transfer(state: &AppState, ids: &[String], bib: &Path, remove_source: bool) -
     let mut result = Transferred::default();
     // the papers to add: not those the target has, by key
     let mut taken: BTreeSet<String> = {
-        let library = state.library.read().unwrap();
+        let library = state.library.reading();
         library.items().iter().filter(|it| it.bib == bib).map(|it| it.key.to_lowercase()).collect()
     };
     let mut todo: Vec<&Item> = Vec::new();
@@ -1239,7 +1239,7 @@ fn transfer(state: &AppState, ids: &[String], bib: &Path, remove_source: bool) -
     // (where they are: the writer of a papers library places them)
     let mut missing = 0;
     let mut text_of = |item: &Item| -> Result<String, WriteError> {
-        let raw = state.library.read().unwrap().raw(&item.id).map(str::to_string);
+        let raw = state.library.reading().raw(&item.id).map(str::to_string);
         let raw = raw.ok_or_else(|| WriteError::failed(format!("{}: not in the library", item.id)))?;
         let text = without_files(&raw)?;
         let (there, gone): (Vec<&PathBuf>, Vec<&PathBuf>) = item.files.iter().partition(|f| f.is_file());
@@ -1261,7 +1261,7 @@ fn transfer(state: &AppState, ids: &[String], bib: &Path, remove_source: bool) -
         None => {
             let texts = todo.iter().map(|it| text_of(it)).collect::<Result<Vec<_>, _>>()?;
             if !texts.is_empty() {
-                let (changes, report) = state.library.read().unwrap().add_entries(bib, &texts.join("\n\n"))?;
+                let (changes, report) = state.library.reading().add_entries(bib, &texts.join("\n\n"))?;
                 state.writers.done(changes);
                 added.extend(report.added.iter().map(|k| k.to_lowercase()));
             }
@@ -1364,7 +1364,7 @@ pub(crate) mod tests {
     ) -> AppState {
         let writers = Writers::default();
         writers.configure(choice, PathBuf::from(papers));
-        *writers.machine.lock().unwrap() = Some(machine);
+        *writers.machine.locked() = Some(machine);
         AppState {
             settings_path: dir.join("settings.json"),
             matching: RwLock::new(Matching::default()),
@@ -1393,8 +1393,8 @@ pub(crate) mod tests {
 
     /// The library read again, as after a write.
     pub(crate) fn reload(state: &AppState) {
-        let bibs = state.library.read().unwrap().bibs().to_vec();
-        *state.library.write().unwrap() = Library::load(&bibs).unwrap();
+        let bibs = state.library.reading().bibs().to_vec();
+        *state.library.writing() = Library::load(&bibs).unwrap();
     }
 
     fn strings(s: &[&str]) -> Vec<String> {
@@ -1571,7 +1571,7 @@ pub(crate) mod tests {
     /// The files of the entry `key` of `bib`, the library read again.
     fn links(state: &AppState, bib: &Path, key: &str) -> (String, Vec<PathBuf>) {
         reload(state);
-        let library = state.library.read().unwrap();
+        let library = state.library.reading();
         let item = library.find(bib, key).unwrap();
         (item.id.clone(), item.files.clone())
     }
@@ -1645,13 +1645,13 @@ pub(crate) mod tests {
             fs::remove_file(&files[0]).unwrap();
             reload(&state);
             let new = fixture_pdf(&dir.path().join("dl/new.pdf"), "text-doi.pdf");
-            let raw = state.library.read().unwrap().raw(&id).unwrap().to_string();
+            let raw = state.library.reading().raw(&id).unwrap().to_string();
             attach(&state, &id, Some(&raw.replace("{A}", "{A2}")), &new, None, Some(&files[0])).unwrap();
             let (id, now) = links(&state, &bib, "a");
             assert_eq!(now.len(), 2, "{choice}");
             assert!(now[0].is_file() && now[0] != files[0], "{choice}");
             assert_eq!(now[1], files[1], "{choice}");
-            assert!(state.library.read().unwrap().raw(&id).unwrap().contains("{A2}"), "{choice}");
+            assert!(state.library.reading().raw(&id).unwrap().contains("{A2}"), "{choice}");
         }
     }
 
@@ -1663,7 +1663,7 @@ pub(crate) mod tests {
         let state = state(dir.path(), std::slice::from_ref(&bib), WriterChoice::BuiltIn, "");
         let trash = dir.path().join("trash");
         fs::create_dir(&trash).unwrap();
-        *state.writers.trash.lock().unwrap() = Some(trash.clone());
+        *state.writers.trash.locked() = Some(trash.clone());
         let (id, _) = links(&state, &bib, "b");
         let one = fs::canonicalize(fixture_pdf(&dir.path().join("pdfs/one.pdf"), "two-pages.pdf")).unwrap();
         let two = fs::canonicalize(fixture_pdf(&dir.path().join("pdfs/two.pdf"), "no-doi.pdf")).unwrap();
@@ -1690,7 +1690,7 @@ pub(crate) mod tests {
         let bib = dir.path().join("refs.bib");
         fs::write(&bib, ENTRIES).unwrap();
         let state = state(dir.path(), std::slice::from_ref(&bib), WriterChoice::BuiltIn, "");
-        let id = |key: &str| state.library.read().unwrap().find(&bib, key).unwrap().id.clone();
+        let id = |key: &str| state.library.reading().find(&bib, key).unwrap().id.clone();
         let pdf = fixture_pdf(&dir.path().join("dl/x.pdf"), "no-doi.pdf");
         // (the writer links the file by its real path)
         let pdf = fs::canonicalize(pdf).unwrap();
@@ -1706,11 +1706,11 @@ pub(crate) mod tests {
         let link = format!("file = {{:{}:PDF}}", pdf.display());
         assert!(fs::read_to_string(&bib).unwrap().contains(&link));
         assert!(pdf.is_file());
-        assert_eq!(state.library.read().unwrap().get(&id("c")).unwrap().files, std::slice::from_ref(&pdf));
+        assert_eq!(state.library.reading().get(&id("c")).unwrap().files, std::slice::from_ref(&pdf));
 
         // a PDF for a paper that is there, with the changes of its entry
         let other = fs::canonicalize(fixture_pdf(&dir.path().join("dl/y.pdf"), "two-pages.pdf")).unwrap();
-        let raw = state.library.read().unwrap().raw(&id("a")).unwrap().to_string();
+        let raw = state.library.reading().raw(&id("a")).unwrap().to_string();
         attach(&state, &id("a"), Some(&raw.replace("{A}", "{A2}")), &other, None, None).unwrap();
         reload(&state);
         let text = fs::read_to_string(&bib).unwrap();
@@ -1954,8 +1954,8 @@ pub(crate) mod tests {
         add(state, bib, same, options).unwrap();
         reload(state);
         assert!(text(bib).contains("volume = {9}"), "{}", text(bib));
-        let id = |key: &str| state.library.read().unwrap().find(bib, key).unwrap().id.clone();
-        let files = |key: &str| state.library.read().unwrap().get(&id(key)).unwrap().files.clone();
+        let id = |key: &str| state.library.reading().find(bib, key).unwrap().id.clone();
+        let files = |key: &str| state.library.reading().get(&id(key)).unwrap().files.clone();
         assert_eq!(files("c").len(), 1, "{}", text(bib));
         // more than one entry cannot have the PDF, and the PDF must be there
         let error = add(state, bib, ENTRIES, with(&more, FilesMode::Copy)).unwrap_err();
@@ -1970,7 +1970,7 @@ pub(crate) mod tests {
         reload(state);
         let a = files("a");
         assert!(a.len() == 1 && a[0].is_file() && doc.is_file(), "{a:?}");
-        let raw = state.library.read().unwrap().raw(&id("b")).unwrap().to_string();
+        let raw = state.library.reading().raw(&id("b")).unwrap().to_string();
         let doc = pdf("second.pdf", "real-xmp-doi.pdf");
         let edited = raw.replace("{B}", "{B2}");
         attach(state, &id("b"), Some(&edited), &doc, Some(FilesMode::Move), None).unwrap();
@@ -1979,7 +1979,7 @@ pub(crate) mod tests {
         assert_eq!(files("b").len(), 1);
         // the key and tags stay: a text that changes them is refused, and the PDF is not added
         let third = pdf("third.pdf", "no-doi.pdf");
-        let raw = state.library.read().unwrap().raw(&id("b")).unwrap().to_string();
+        let raw = state.library.reading().raw(&id("b")).unwrap().to_string();
         let error = attach(state, &id("b"), Some(&raw.replace("{b,", "{x,")), &third, None, None).unwrap_err();
         assert_eq!(error.kind, ErrorKind::Kept);
         assert!(third.is_file());
@@ -1997,7 +1997,7 @@ pub(crate) mod tests {
         // (with the PDF, as one edit and one attach)
         let same = "@article{c_new,\n doi = {10.1/c},\n title = {C2},\n journal = {Other},\n pages = {1--2}\n}";
         let library_entry = |key: &str| {
-            let raw = state.library.read().unwrap().raw(&id(key)).unwrap().to_string();
+            let raw = state.library.reading().raw(&id(key)).unwrap().to_string();
             crate::input::entry_of(&raw, "c").unwrap()
         };
         let new = crate::input::entry_of(same, "new").unwrap();
@@ -2029,7 +2029,7 @@ pub(crate) mod tests {
         assert!(renamed.contains("ocean/amoc"), "{renamed}");
         assert!(renamed.contains("ocean/amoc/tipping"), "{renamed}");
         assert!(!renamed.contains("climate"), "{renamed}");
-        let a = state.library.read().unwrap().raw("a").unwrap().to_string();
+        let a = state.library.reading().raw("a").unwrap().to_string();
         replace(state, "a", &a.replace("{A}", "{A2}")).unwrap();
         reload(state);
         assert!(text(bib).contains("title = {A2}"), "{}", text(bib));
@@ -2059,7 +2059,7 @@ pub(crate) mod tests {
 
     /// The steps of the history that a removal with files is: one built in, two by a papers command.
     fn undo_steps(state: &AppState) -> usize {
-        if *state.writers.choice.lock().unwrap() == WriterChoice::Command { 2 } else { 1 }
+        if *state.writers.choice.locked() == WriterChoice::Command { 2 } else { 1 }
     }
 
     /// An entry with two PDFs in the files folder, removed with its files kept, then with one
@@ -2077,11 +2077,11 @@ pub(crate) mod tests {
         let entry = "@article{reed,\n author = {Reed, Sue},\n title = {Gone},\n year = {2030}\n}";
         add(state, bib, entry, options).unwrap();
         reload(state);
-        let id = state.library.read().unwrap().find(bib, "reed").unwrap().id.clone();
+        let id = state.library.reading().find(bib, "reed").unwrap().id.clone();
         let second = fixture_pdf(&dir.join("dl/reed2.pdf"), "two-pages.pdf");
         attach(state, &id, None, &second, Some(FilesMode::Copy), None).unwrap();
         reload(state);
-        let files = state.library.read().unwrap().find(bib, "reed").unwrap().files.clone();
+        let files = state.library.reading().find(bib, "reed").unwrap().files.clone();
         assert!(files.len() == 2 && files.iter().all(|f| f.is_file()), "{}", text());
         let [first, second] = [files[0].clone(), files[1].clone()];
         let with = text();
@@ -2131,7 +2131,7 @@ pub(crate) mod tests {
         let state = state(dir.path(), std::slice::from_ref(&bib), WriterChoice::BuiltIn, "");
         let trash = dir.path().join("trash");
         fs::create_dir(&trash).unwrap();
-        *state.writers.trash.lock().unwrap() = Some(trash.clone());
+        *state.writers.trash.locked() = Some(trash.clone());
 
         // a file another entry links to stays, with the entry deleted with its files
         remove(&state, &strings(&["a"]), std::slice::from_ref(&one)).unwrap();
@@ -2168,7 +2168,7 @@ pub(crate) mod tests {
         let entry = |key: &str, author: &str, year: u32| {
             format!("@article{{{key},\n author = {{{author}}},\n title = {{Of {key}}},\n year = {{{year}}},\n keywords = {{tag}}\n}}")
         };
-        let id = |bib: &Path, key: &str| state.library.read().unwrap().find(bib, key).unwrap().id.clone();
+        let id = |bib: &Path, key: &str| state.library.reading().find(bib, key).unwrap().id.clone();
         let with_pdf = |bib: &Path, key: &str, author: &str, year: u32, name: &str, fixture: &str| {
             let pdf = fixture_pdf(&folder(bib).join("dl").join(name), fixture);
             let options = AddOptions {
@@ -2180,7 +2180,7 @@ pub(crate) mod tests {
             reload(state);
             pdf
         };
-        let files = |bib: &Path, key: &str| state.library.read().unwrap().find(bib, key).unwrap().files.clone();
+        let files = |bib: &Path, key: &str| state.library.reading().find(bib, key).unwrap().files.clone();
         // in a: x with a PDF and y without; in the plain .bib: p with a PDF where it is
         with_pdf(a, "x", "Xu, Li", 2001, "x.pdf", "no-doi.pdf");
         add(state, a, &entry("y", "Young, Bo", 2002), AddOptions::default()).unwrap();

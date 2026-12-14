@@ -4,6 +4,7 @@
 //! facts of the library; the Search tab's, the scoring of the feeds) goes to
 //! the feeds and to each copy.
 
+use crate::Unpoisoned;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -137,7 +138,7 @@ impl Folder {
 
     /// The live feeds, opened if they are not yet.
     fn live(&self) -> Result<MutexGuard<'_, Live>, String> {
-        let mut live = self.live.lock().unwrap();
+        let mut live = self.live.locked();
         if live.feeds.is_none() {
             live.feeds = Some(self.opened(&live)?);
         }
@@ -162,7 +163,7 @@ impl Folder {
         build: u64,
         facts: impl FnOnce(Option<&LibraryFacts>) -> LibraryFacts,
     ) -> bool {
-        let mut live = self.live.lock().unwrap();
+        let mut live = self.live.locked();
         if build < live.build {
             return false;
         }
@@ -178,7 +179,7 @@ impl Folder {
     /// Another folder's scoring, for the feeds and the copies opened from
     /// now on: their items scored as that folder's are.
     pub fn set_scoring(&self, scoring: Arc<Scoring>) {
-        let mut live = self.live.lock().unwrap();
+        let mut live = self.live.locked();
         if let Some(feeds) = &mut live.feeds {
             feeds.set_scoring(scoring.clone());
         }
@@ -232,7 +233,7 @@ impl Folder {
         // whatever ends the work (a panic too), no change is kept for it
         let _journalling = Journalling(self);
         let done = work(&mut copy);
-        let mut live = self.live.lock().unwrap();
+        let mut live = self.live.locked();
         let journal = live.journal.take().unwrap_or_default();
         let done = done.map_err(|e| e.to_string())?;
         for change in &journal {
@@ -280,13 +281,13 @@ impl Folder {
         let key = item.doi.clone();
         if let Some(pdf) = key
             .as_ref()
-            .and_then(|doi| self.pdfs.lock().unwrap().get(doi).cloned())
+            .and_then(|doi| self.pdfs.locked().get(doi).cloned())
         {
             return Ok(pdf);
         }
         let pdf = papers_feeds::pdf(&item, http, access)?;
         if let Some(doi) = key {
-            self.pdfs.lock().unwrap().insert(doi, pdf.clone());
+            self.pdfs.locked().insert(doi, pdf.clone());
         }
         Ok(pdf)
     }

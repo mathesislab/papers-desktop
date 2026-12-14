@@ -4,6 +4,7 @@
 //! applied at once; the windows of a fixed size (the panel, the settings)
 //! are scaled with it. The native PDF view of macOS has its own zoom.
 
+use crate::UnpoisonedRw;
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, Monitor, WebviewWindow};
 
 use crate::settings::{Settings, TextSize};
@@ -11,7 +12,7 @@ use crate::{AppState, SETTINGS, SETTINGS_HEIGHT, SETTINGS_WIDTH};
 
 /// The zoom of the web views now.
 pub fn factor(app: &AppHandle) -> f64 {
-    app.state::<AppState>().text_size.read().unwrap().factor()
+    app.state::<AppState>().text_size.reading().factor()
 }
 
 /// A window just made, zoomed as the others.
@@ -43,7 +44,7 @@ pub fn monitor(window: &WebviewWindow) -> Option<Monitor> {
 /// Take a size at once: kept in the state, applied to the windows open, told
 /// to their pages.
 pub fn apply(app: &AppHandle, size: TextSize) {
-    *app.state::<AppState>().text_size.write().unwrap() = size;
+    *app.state::<AppState>().text_size.writing() = size;
     for window in app.webview_windows().values() {
         let _ = window.set_zoom(size.factor());
     }
@@ -58,7 +59,7 @@ pub fn apply(app: &AppHandle, size: TextSize) {
 /// A level up or down (`steps`), or the default (0), kept in the settings.
 pub fn step(app: &AppHandle, steps: i32) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let old = *state.text_size.read().unwrap();
+    let old = *state.text_size.reading();
     let new = if steps == 0 { TextSize::default() } else { old.step(steps) };
     if new != old {
         let mut settings = Settings::load(&state.settings_path)?;

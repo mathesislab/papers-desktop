@@ -4,6 +4,7 @@
 //! the paper is there already); nothing leaves the computer. A PDF moved into the library stays in
 //! the list, marked, until the app quits.
 
+use crate::{Unpoisoned, UnpoisonedRw};
 use std::collections::hash_map::DefaultHasher;
 use std::fs::{self, File};
 use std::hash::Hasher;
@@ -348,7 +349,7 @@ impl Downloads {
     pub fn apply(&self, app: &AppHandle, settings: &Settings) {
         let dir = settings.downloads_panel.then(|| settings.downloads_dir());
         {
-            let mut watching = self.watching.lock().unwrap();
+            let mut watching = self.watching.locked();
             if watching.as_ref().map(|(d, _)| d) != dir.as_ref() {
                 *watching = dir.and_then(|dir| {
                     let handle = app.clone();
@@ -395,7 +396,7 @@ pub async fn downloads_list(state: State<'_, AppState>) -> Result<DownloadsView,
     let (files, error) = match list(&folder) {
         Ok(mut files) => {
             let linked: Vec<Linked> = {
-                let library = state.library.read().unwrap();
+                let library = state.library.reading();
                 library
                     .items()
                     .iter()
@@ -410,7 +411,7 @@ pub async fn downloads_list(state: State<'_, AppState>) -> Result<DownloadsView,
                     .collect()
             };
             mark_in_library(&mut files, &linked);
-            let files = state.downloads.listed.lock().unwrap().arrange(
+            let files = state.downloads.listed.locked().arrange(
                 &folder,
                 files,
                 &linked,

@@ -10,6 +10,7 @@
 //! (`papers edit --key`, `check --auto-key`) keeps its date: a key that comes in place of one that
 //! goes, the same paper by its DOI or its title and year, takes the date of that one.
 
+use crate::Unpoisoned;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -276,15 +277,15 @@ impl DatesAdded {
         current: impl FnOnce() -> Current,
         history: impl FnMut(&Path) -> HashMap<String, f64>,
     ) -> bool {
-        let _turn = self.updating.lock().unwrap();
+        let _turn = self.updating.locked();
         let current = current();
-        let known = self.known.lock().unwrap().clone();
+        let known = self.known.locked().clone();
         let next = updated(&known, &current, seconds(SystemTime::now()), history);
         if next == known {
             return false;
         }
         self.save(&next);
-        *self.known.lock().unwrap() = next;
+        *self.known.locked() = next;
         true
     }
 
@@ -295,7 +296,7 @@ impl DatesAdded {
             .iter()
             .map(|b| (b.as_path(), real(b)))
             .collect();
-        let known = self.known.lock().unwrap();
+        let known = self.known.locked();
         let mut dated: Vec<(f64, &str)> = library
             .items()
             .iter()

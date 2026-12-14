@@ -25,7 +25,10 @@ mod writer;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{
+    Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard,
+    RwLockWriteGuard,
+};
 
 use added::{Dated, DatesAdded};
 use main_window::{Layout, MAIN};
@@ -138,7 +141,7 @@ struct AppState {
 
 impl AppState {
     fn item(&self, id: &str) -> Result<Item, String> {
-        let library = self.library.read().unwrap();
+        let library = self.library.reading();
         library
             .get(id)
             .cloned()
@@ -149,7 +152,7 @@ impl AppState {
 /// The matches of a query; without one, the recent papers.
 #[papers_guard::command]
 fn search(state: State<AppState>, query: String) -> Found {
-    let library = state.library.read().unwrap();
+    let library = state.library.reading();
     if query.trim().is_empty() {
         let hits = state.recent.hits(&library);
         return Found {
@@ -158,7 +161,7 @@ fn search(state: State<AppState>, query: String) -> Found {
             years: Vec::new(),
         };
     }
-    let matching = *state.matching.read().unwrap();
+    let matching = *state.matching.reading();
     library.search(&query, matching, MAX_RESULTS)
 }
 
@@ -166,32 +169,32 @@ fn search(state: State<AppState>, query: String) -> Found {
 /// linked files are looked for.
 #[papers_guard::command]
 async fn rows(app: AppHandle) -> Vec<Row> {
-    app.state::<AppState>().library.read().unwrap().rows()
+    app.state::<AppState>().library.reading().rows()
 }
 
 /// The ids of the items that match a query, newest first: all the items
 /// without one.
 #[papers_guard::command]
 fn matching(state: State<AppState>, query: String) -> Vec<String> {
-    let matching = *state.matching.read().unwrap();
-    state.library.read().unwrap().matching(&query, matching)
+    let matching = *state.matching.reading();
+    state.library.reading().matching(&query, matching)
 }
 
 #[papers_guard::command]
 fn tags(state: State<AppState>) -> Vec<TagCount> {
-    state.library.read().unwrap().tags()
+    state.library.reading().tags()
 }
 
 /// The groups of items that may be the same paper.
 #[papers_guard::command]
 fn duplicates(state: State<AppState>) -> Vec<Vec<String>> {
-    state.library.read().unwrap().duplicates()
+    state.library.reading().duplicates()
 }
 
 /// The entries of a BibTeX text to add, and the items that are the same paper.
 #[papers_guard::command]
 fn incoming(state: State<AppState>, text: String) -> Result<Vec<Incoming>, String> {
-    let library = state.library.read().unwrap();
+    let library = state.library.reading();
     library.incoming(&text).map_err(|e| e.to_string())
 }
 
@@ -199,7 +202,7 @@ fn incoming(state: State<AppState>, text: String) -> Result<Vec<Incoming>, Strin
 /// are left out.
 #[papers_guard::command]
 fn ids_of(state: State<AppState>, bib: PathBuf, keys: Vec<String>) -> Vec<String> {
-    let library = state.library.read().unwrap();
+    let library = state.library.reading();
     let item = |key: &String| library.find(&bib, key).map(|it| it.id.clone());
     keys.iter().filter_map(item).collect()
 }
@@ -207,7 +210,7 @@ fn ids_of(state: State<AppState>, bib: PathBuf, keys: Vec<String>) -> Vec<String
 /// The ids of the recent papers, the last first.
 #[papers_guard::command]
 fn recent(state: State<AppState>) -> Vec<String> {
-    let library = state.library.read().unwrap();
+    let library = state.library.reading();
     let hits = state.recent.hits(&library);
     hits.into_iter().map(|h| h.item.id).collect()
 }
@@ -215,7 +218,7 @@ fn recent(state: State<AppState>) -> Vec<String> {
 /// The papers with the date they came into the library, the newest first.
 #[papers_guard::command]
 fn added(state: State<AppState>) -> Vec<Dated> {
-    state.added.dated(&state.library.read().unwrap())
+    state.added.dated(&state.library.reading())
 }
 
 /// A paper opened in the main window: one of the recent papers.
@@ -229,7 +232,7 @@ fn opened(state: State<AppState>, id: String) -> Result<(), String> {
 /// references of a manuscript; returns how many.
 #[papers_guard::command]
 fn export_bib(state: State<AppState>, ids: Vec<String>, path: PathBuf) -> Result<usize, String> {
-    let text = state.library.read().unwrap().export(&ids);
+    let text = state.library.reading().export(&ids);
     std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(ids.len())
 }
@@ -243,13 +246,13 @@ fn item(state: State<AppState>, id: String) -> Result<Item, String> {
 /// The entries closest to a reference, pasted.
 #[papers_guard::command]
 fn closest(state: State<AppState>, reference: String) -> Found {
-    let library = state.library.read().unwrap();
+    let library = state.library.reading();
     library.closest(&reference, MAX_RESULTS)
 }
 
 #[papers_guard::command]
 fn status(state: State<AppState>) -> Status {
-    state.status.read().unwrap().clone()
+    state.status.reading().clone()
 }
 
 #[papers_guard::command]
@@ -342,8 +345,7 @@ fn copy(
         Format::Latex => item.cite(Cite::Latex),
         Format::Bibtex => state
             .library
-            .read()
-            .unwrap()
+            .reading()
             .bibtex(&id)
             .ok_or_else(|| format!("{id}: not in the library"))?,
     };
@@ -410,7 +412,7 @@ fn cited(items: &[Item], format: Format, bibtex: impl Fn(&str) -> Option<String>
 fn copy_many(app: AppHandle, state: State<AppState>, ids: Vec<String>, format: Format) -> Result<String, String> {
     let items = ids.iter().map(|id| state.item(id)).collect::<Result<Vec<_>, _>>()?;
     let text = {
-        let library = state.library.read().unwrap();
+        let library = state.library.reading();
         cited(&items, format, |id| library.bibtex(id))?
     };
     app.clipboard()
@@ -641,7 +643,7 @@ fn clear_recent(state: State<AppState>) {
 /// The BibTeX of an item: formatted, or `raw` as written in its .bib file.
 #[papers_guard::command]
 fn bibtex(state: State<AppState>, id: String, raw: bool) -> Result<String, String> {
-    let library = state.library.read().unwrap();
+    let library = state.library.reading();
     let bibtex = if raw {
         library.raw(&id).map(String::from)
     } else {
@@ -653,7 +655,7 @@ fn bibtex(state: State<AppState>, id: String, raw: bool) -> Result<String, Strin
 /// The CSL-JSON of an item, for the citation processor of the panel.
 #[papers_guard::command]
 fn csl(state: State<AppState>, id: String) -> Result<Value, String> {
-    let library = state.library.read().unwrap();
+    let library = state.library.reading();
     let bibtex = library
         .raw(&id)
         .ok_or_else(|| format!("{id}: not in the library"))?;
@@ -663,7 +665,7 @@ fn csl(state: State<AppState>, id: String) -> Result<Value, String> {
 /// The CSL style of the settings.
 #[papers_guard::command]
 fn citation_style(state: State<AppState>) -> Result<Style, String> {
-    Style::load(&state.citation_style.read().unwrap())
+    Style::load(&state.citation_style.reading())
 }
 
 /// A file of a paper, as the side view lists it: there or not, its size.
@@ -768,8 +770,8 @@ fn load(app: &AppHandle) {
     let reload = state.reloads.fetch_add(1, Ordering::SeqCst) + 1;
     set_status(app, Status::Loading);
     let loaded = Settings::load(&state.settings_path).map(|settings| {
-        *state.matching.write().unwrap() = settings.matching;
-        *state.citation_style.write().unwrap() = settings.citation_style.clone();
+        *state.matching.writing() = settings.matching;
+        *state.citation_style.writing() = settings.citation_style.clone();
         state
             .writers
             .configure(settings.writer, settings.papers_command());
@@ -803,7 +805,7 @@ fn load(app: &AppHandle) {
             for unread in library.unread() {
                 eprintln!("papers-desktop: cannot read {}: {}", unread.bib.display(), unread.error);
             }
-            *state.library.write().unwrap() = library;
+            *state.library.writing() = library;
             watch(app, &bibs);
             date_added(app);
             feeds::index_library(app, skipped);
@@ -828,7 +830,7 @@ fn date_added(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
-        let current = || added::current(&state.library.read().unwrap());
+        let current = || added::current(&state.library.reading());
         if state.added.update(current, added::from_history) {
             let _ = app.emit("added", ());
         }
@@ -838,7 +840,7 @@ fn date_added(app: &AppHandle) {
 /// Watch the .bib files of the library, unless they are watched already.
 fn watch(app: &AppHandle, bibs: &[PathBuf]) {
     let state = app.state::<AppState>();
-    let mut watches = state.watches.lock().unwrap();
+    let mut watches = state.watches.locked();
     if watches
         .iter()
         .map(BibWatch::path)
@@ -859,7 +861,7 @@ fn watch(app: &AppHandle, bibs: &[PathBuf]) {
 /// The menu item of a hotkey (the panel's, the library's), with its keys.
 pub(crate) fn show_hotkey(app: &AppHandle, hotkey: hotkey::Hotkey, keys: &str) {
     let state = app.state::<AppState>();
-    let items = state.hotkey_items.lock().unwrap();
+    let items = state.hotkey_items.locked();
     if let Some((_, item)) = items.iter().find(|(h, _)| *h == hotkey) {
         let _ = item.set_accelerator(Some(keys));
     }
@@ -871,7 +873,7 @@ pub(crate) fn show_update(app: &AppHandle, available: Option<&Available>) {
         Some(update) => format!("Update to {}…", update.version),
         None => "Check for Updates…".to_string(),
     };
-    if let Some(item) = app.state::<AppState>().update_item.lock().unwrap().as_ref() {
+    if let Some(item) = app.state::<AppState>().update_item.locked().as_ref() {
         let _ = item.set_text(text);
     }
 }
@@ -984,7 +986,7 @@ fn feedback(app: &AppHandle) -> Result<(), String> {
 }
 
 fn set_status(app: &AppHandle, status: Status) {
-    *app.state::<AppState>().status.write().unwrap() = status.clone();
+    *app.state::<AppState>().status.writing() = status.clone();
     let _ = app.emit("status", status);
 }
 
@@ -1079,9 +1081,9 @@ fn tray(app: &AppHandle, hotkey: &str, library_hotkey: &str) -> tauri::Result<()
             &MenuItem::with_id(app, "tray-quit", "Quit Papers", true, None::<&str>)?,
         ],
     )?;
-    *app.state::<AppState>().hotkey_items.lock().unwrap() =
+    *app.state::<AppState>().hotkey_items.locked() =
         vec![(hotkey::Hotkey::Panel, panel), (hotkey::Hotkey::Library, library)];
-    *app.state::<AppState>().update_item.lock().unwrap() = Some(updates);
+    *app.state::<AppState>().update_item.locked() = Some(updates);
     TrayIconBuilder::with_id("tray")
         .icon(Image::from_bytes(TRAY_ICON)?)
         .icon_as_template(cfg!(target_os = "macos"))
@@ -1107,6 +1109,35 @@ fn tray(app: &AppHandle, hotkey: &str, library_hotkey: &str) -> tauri::Result<()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// A lock taken whether or not a panic poisoned it: a panic under one
+/// (logged and told, papers-guard) ends what it was doing, not every later
+/// use of what it guards.
+pub(crate) trait Unpoisoned<T: ?Sized> {
+    fn locked(&self) -> MutexGuard<'_, T>;
+}
+
+impl<T: ?Sized> Unpoisoned<T> for Mutex<T> {
+    fn locked(&self) -> MutexGuard<'_, T> {
+        self.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// `Unpoisoned` for a lock of readers and writers.
+pub(crate) trait UnpoisonedRw<T: ?Sized> {
+    fn reading(&self) -> RwLockReadGuard<'_, T>;
+    fn writing(&self) -> RwLockWriteGuard<'_, T>;
+}
+
+impl<T: ?Sized> UnpoisonedRw<T> for RwLock<T> {
+    fn reading(&self) -> RwLockReadGuard<'_, T> {
+        self.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn writing(&self) -> RwLockWriteGuard<'_, T> {
+        self.write().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// The log of the panics: the system's place for the app's logs (where
 /// Console finds them on macOS).
 fn panic_log() -> std::path::PathBuf {
@@ -1470,26 +1501,65 @@ mod tests {
 
 #[cfg(test)]
 mod guarded {
-    /// Every command of the app is `papers_guard::command`: a panic in one is
-    /// its error, not the page left waiting or the app ended.
-    #[test]
-    fn every_command_is_guarded() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let unguarded = ["#[tauri", "::command"].concat();
-        let mut dirs = vec![root.join("src")];
+    use std::path::{Path, PathBuf};
+
+    /// The source files of the app.
+    fn sources() -> Vec<PathBuf> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let (mut dirs, mut files) = (vec![root.join("src")], Vec::new());
         while let Some(dir) = dirs.pop() {
             for path in std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()) {
                 if path.is_dir() {
                     dirs.push(path);
                 } else {
-                    let text = std::fs::read_to_string(&path).unwrap_or_default();
-                    assert!(
-                        !text.contains(&unguarded),
-                        "{}: a command not guarded: #[papers_guard::command]",
-                        path.display()
-                    );
+                    files.push(path);
                 }
             }
         }
+        files
+    }
+
+    /// Every command of the app is `papers_guard::command`: a panic in one is
+    /// its error, not the page left waiting or the app ended.
+    #[test]
+    fn every_command_is_guarded() {
+        let unguarded = ["#[tauri", "::command"].concat();
+        for path in sources() {
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            assert!(
+                !text.contains(&unguarded),
+                "{}: a command not guarded: #[papers_guard::command]",
+                path.display()
+            );
+        }
+    }
+
+    /// Every lock of the app is taken whether or not a panic poisoned it
+    /// (`Unpoisoned`): one panic under it does not end every later use.
+    #[test]
+    fn every_lock_outlives_a_panic() {
+        let poisoned = poisoning_takes();
+        for path in sources() {
+            let text: String = std::fs::read_to_string(&path)
+                .unwrap_or_default()
+                .split_whitespace()
+                .collect();
+            for unwrap in &poisoned {
+                assert!(
+                    !text.contains(unwrap.as_str()),
+                    "{}: {unwrap}: take it with locked(), reading() or writing()",
+                    path.display()
+                );
+            }
+        }
+    }
+
+    /// What takes a lock and ends at a poisoned one (unwrap of lock, read or
+    /// write), spaces taken out: one across lines found too.
+    fn poisoning_takes() -> Vec<String> {
+        ["lock", "read", "write"]
+            .iter()
+            .map(|take| format!(".{take}().{}()", "unwrap"))
+            .collect()
     }
 }
