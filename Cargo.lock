@@ -3336,7 +3336,7 @@ dependencies = [
 
 [[package]]
 name = "papers-core"
-version = "0.10.4"
+version = "0.10.5"
 dependencies = [
  "any_ascii",
  "biblatex",
@@ -3350,7 +3350,7 @@ dependencies = [
 
 [[package]]
 name = "papers-desktop"
-version = "0.10.4"
+version = "0.10.5"
 dependencies = [
  "chrono",
  "dirs 7.0.0",
