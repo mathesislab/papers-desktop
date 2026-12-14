@@ -70,7 +70,7 @@ pub fn step(app: &AppHandle, steps: i32) -> Result<(), String> {
 }
 
 /// ⌘+ and ⌘- of the panel and the settings window; ⌘0, the default.
-#[tauri::command]
+#[papers_guard::command]
 pub fn text_size_step(app: AppHandle, steps: i32) -> Result<(), String> {
     step(&app, steps)
 }

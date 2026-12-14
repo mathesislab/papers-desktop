@@ -126,7 +126,7 @@ pub(crate) fn unquote(text: &str) -> String {
 }
 
 /// What the text in the field is, for the sheet.
-#[tauri::command]
+#[papers_guard::command]
 pub fn classify_input(text: String) -> Input {
     classify(&text)
 }
@@ -160,7 +160,7 @@ pub fn merge_entries(current: &str, fetched: &str, update: bool) -> Result<Strin
 }
 
 /// The text of an entry with the fetched entry merged into it, for the sheet and the edit.
-#[tauri::command]
+#[papers_guard::command]
 pub fn merge_fetched(current: String, fetched: String, update: bool) -> Result<String, String> {
     merge_entries(&current, &fetched, update)
 }

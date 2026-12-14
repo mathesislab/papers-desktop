@@ -107,7 +107,7 @@ fn library_entries(library: &Library, reference: &str) -> Vec<Entry> {
 /// of the library closest to `library` (the search in plain words) first, or
 /// the next. A query OpenAlex cannot be asked is refused; OpenAlex not
 /// reached, the first page is the library's papers alone (none: the error).
-#[tauri::command]
+#[papers_guard::command]
 pub async fn search_run(
     app: AppHandle,
     query: String,
@@ -154,7 +154,7 @@ pub async fn search_run(
 }
 
 /// The rows of works found again, as they are now (starred, added).
-#[tauri::command]
+#[papers_guard::command]
 pub async fn search_rows(
     app: AppHandle,
     ids: Vec<String>,
@@ -166,7 +166,7 @@ pub async fn search_rows(
 /// A search subscribed to in the Feeds tab: a sweep of OpenAlex of its filter (its words
 /// searched in the titles and abstracts), titled as the query, its works papers. Fetched by the
 /// caller.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn search_subscribe(app: AppHandle, query: String) -> Result<SubscriptionInfo, String> {
     blocking(move || {
         let state = app.state::<AppState>();
@@ -190,7 +190,7 @@ pub async fn search_subscribe(app: AppHandle, query: String) -> Result<Subscript
 }
 
 /// The works starred, the latest found first.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn search_starred(app: AppHandle) -> Result<Vec<FeedRow>, String> {
     blocking(move || {
         let ids = app.state::<AppState>().search.read(|feeds| {
@@ -204,7 +204,7 @@ pub async fn search_starred(app: AppHandle) -> Result<Vec<FeedRow>, String> {
 
 /// The services of *Search online*, by name: those built in that the
 /// settings do not leave out, Google Scholar first, then the user's.
-#[tauri::command]
+#[papers_guard::command]
 pub fn search_services(app: AppHandle) -> Result<Vec<String>, String> {
     let settings = Settings::load(&app.state::<AppState>().settings_path)?;
     let hidden = &settings.search_services_hidden;
@@ -217,7 +217,7 @@ pub fn search_services(app: AppHandle) -> Result<Vec<String>, String> {
 
 /// The address of a search of a service online, by its name, for the
 /// page to open; what the service cannot be asked, said.
-#[tauri::command]
+#[papers_guard::command]
 pub fn search_online(app: AppHandle, service: String, query: String) -> Result<String, String> {
     let settings = Settings::load(&app.state::<AppState>().settings_path)?;
     let named = Service::named(&service, &settings.search_services);

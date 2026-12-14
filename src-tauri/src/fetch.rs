@@ -122,7 +122,7 @@ fn formatted(text: &str) -> String {
 }
 
 /// The BibTeX of a DOI, for the sheet.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn fetch_doi(state: State<'_, AppState>, doi: String) -> Result<String, String> {
     let access = Access::of(&state)?;
     blocking(move || fetch_entry(&fetcher(access.mailto.as_deref())?, &doi)).await
@@ -214,7 +214,7 @@ pub fn read_pdf(fetcher: &Fetcher, path: &Path) -> Result<PdfRead, String> {
 }
 
 /// The DOI of a PDF and its entry, for the sheet.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn read_pdf_doi(state: State<'_, AppState>, path: PathBuf) -> Result<PdfRead, String> {
     let access = Access::of(&state)?;
     blocking(move || read_pdf(&fetcher(access.mailto.as_deref())?, &path)).await
@@ -348,7 +348,7 @@ pub fn read_page(transport: &dyn Transport, url: &str) -> Result<Page, String> {
 }
 
 /// The DOI of the article a page is, for the sheet.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn journal_page(state: State<'_, AppState>, url: String) -> Result<Page, String> {
     let access = Access::of(&state)?;
     blocking(move || {
@@ -453,7 +453,7 @@ fn refused(tried: &[(Link, String)]) -> Option<String> {
 
 /// The free PDF of the article with this DOI, for the sheet. The publisher's page is read as
 /// [`journal_page`] reads it.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn fetch_free_pdf(state: State<'_, AppState>, doi: String) -> Result<FreePdf, String> {
     let access = Access::of(&state)?;
     blocking(move || {
@@ -466,7 +466,7 @@ pub async fn fetch_free_pdf(state: State<'_, AppState>, doi: String) -> Result<F
 
 /// Remove a PDF that the sheet downloaded and no longer wants (a free PDF found after the search
 /// was skipped), with its temporary folder; only a download of papers.
-#[tauri::command]
+#[papers_guard::command]
 pub fn discard_download(path: PathBuf) -> Result<(), String> {
     let path = path.to_string_lossy();
     if !is_download(&path) {
@@ -478,7 +478,7 @@ pub fn discard_download(path: PathBuf) -> Result<(), String> {
 
 /// Download a PDF into a folder of its own in the temporary folder (where papers knows a
 /// download, which it always places in the library's folder of files); its path.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn download_pdf(url: String) -> Result<PathBuf, String> {
     blocking(move || download_url(&url, true, None).map(PathBuf::from)).await
 }

@@ -29,13 +29,13 @@ pub fn toggles(app: &AppHandle) -> Result<Toggles, String> {
 }
 
 /// Whether a switch is on.
-#[tauri::command]
+#[papers_guard::command]
 pub fn toggle(app: AppHandle, toggle: Toggle) -> Result<bool, String> {
     Ok(toggles(&app)?.get(toggle))
 }
 
 /// A switch set, kept in the settings: the windows are told, the menu follows.
-#[tauri::command]
+#[papers_guard::command]
 pub fn set_toggle(app: AppHandle, toggle: Toggle, on: bool) -> Result<(), String> {
     let state = app.state::<AppState>();
     let mut settings = Settings::load(&state.settings_path)?;
@@ -48,7 +48,7 @@ pub fn set_toggle(app: AppHandle, toggle: Toggle, on: bool) -> Result<(), String
 }
 
 /// The colour of the bar at the top of the main window.
-#[tauri::command]
+#[papers_guard::command]
 pub fn window_colour(app: AppHandle) -> Result<WindowColour, String> {
     let state = app.state::<AppState>();
     Ok(Settings::load(&state.settings_path)?
@@ -57,7 +57,7 @@ pub fn window_colour(app: AppHandle) -> Result<WindowColour, String> {
 }
 
 /// The colour of the bar set, kept in the settings: the windows are told.
-#[tauri::command]
+#[papers_guard::command]
 pub fn set_window_colour(app: AppHandle, colour: WindowColour) -> Result<(), String> {
     let state = app.state::<AppState>();
     let mut settings = Settings::load(&state.settings_path)?;

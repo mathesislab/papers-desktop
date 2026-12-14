@@ -371,17 +371,17 @@ pub fn watch(app: &AppHandle) {
     });
 }
 
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_fetch(app: AppHandle, only: Option<String>) -> Result<FetchSummary, String> {
     blocking(move || fetch_now(&app, only)).await
 }
 
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_last_fetch(app: AppHandle) -> Result<Option<FetchSummary>, String> {
     blocking(move || app.state::<AppState>().feeds.last_fetch()).await
 }
 
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_view(app: AppHandle, request: ViewRequest) -> Result<FeedView, String> {
     blocking(move || {
         let state = app.state::<AppState>();
@@ -391,7 +391,7 @@ pub async fn feeds_view(app: AppHandle, request: ViewRequest) -> Result<FeedView
     .await
 }
 
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_item(
     app: AppHandle,
     store: Store,
@@ -409,7 +409,7 @@ pub async fn feeds_item(
     .await
 }
 
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_triage(
     app: AppHandle,
     store: Store,
@@ -426,7 +426,7 @@ pub async fn feeds_triage(
 }
 
 /// Items new, to be reminded of `until` (snoozed till then), else now (kept unread).
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_remind(
     app: AppHandle,
     ids: Vec<String>,
@@ -440,7 +440,7 @@ pub async fn feeds_remind(
     .await
 }
 
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_find_papers(app: AppHandle, id: String) -> Result<Vec<Linked>, String> {
     blocking(move || {
         let state = app.state::<AppState>();
@@ -455,7 +455,7 @@ pub async fn feeds_find_papers(app: AppHandle, id: String) -> Result<Vec<Linked>
     .await
 }
 
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_look_up(app: AppHandle, store: Store, id: String) -> Result<bool, String> {
     blocking(move || {
         let state = app.state::<AppState>();
@@ -470,7 +470,7 @@ pub async fn feeds_look_up(app: AppHandle, store: Store, id: String) -> Result<b
     .await
 }
 
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_pdf(app: AppHandle, store: Store, id: String) -> Result<Pdf, String> {
     blocking(move || {
         let state = app.state::<AppState>();
@@ -480,7 +480,7 @@ pub async fn feeds_pdf(app: AppHandle, store: Store, id: String) -> Result<Pdf, 
     .await
 }
 
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_subscriptions(app: AppHandle) -> Result<Vec<SubscriptionInfo>, String> {
     blocking(move || {
         let state = app.state::<AppState>();
@@ -492,7 +492,7 @@ pub async fn feeds_subscriptions(app: AppHandle) -> Result<Vec<SubscriptionInfo>
 }
 
 /// Subscribes to a feed, with the title given (a blank one is none: the feed's own, at the next fetch).
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_subscribe(
     app: AppHandle,
     feed: Feed,
@@ -513,7 +513,7 @@ pub async fn feeds_subscribe(
     .await
 }
 
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_unsubscribe(app: AppHandle, id: String) -> Result<(), String> {
     blocking(move || {
         let state = app.state::<AppState>();
@@ -522,7 +522,7 @@ pub async fn feeds_unsubscribe(app: AppHandle, id: String) -> Result<(), String>
     .await
 }
 
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_update_subscription(
     app: AppHandle,
     id: String,
@@ -537,7 +537,7 @@ pub async fn feeds_update_subscription(
     .await
 }
 
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_import_opml(app: AppHandle, path: PathBuf) -> Result<usize, String> {
     blocking(move || {
         let text =
@@ -548,7 +548,7 @@ pub async fn feeds_import_opml(app: AppHandle, path: PathBuf) -> Result<usize, S
     .await
 }
 
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_export_opml(app: AppHandle, path: PathBuf) -> Result<(), String> {
     blocking(move || {
         let opml = app.state::<AppState>().feeds.folder.read(Feeds::opml)?;
@@ -557,7 +557,7 @@ pub async fn feeds_export_opml(app: AppHandle, path: PathBuf) -> Result<(), Stri
     .await
 }
 
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_settings(app: AppHandle) -> Result<FeedSettings, String> {
     blocking(move || {
         let state = app.state::<AppState>();
@@ -580,7 +580,7 @@ pub async fn feeds_settings(app: AppHandle) -> Result<FeedSettings, String> {
 }
 
 /// The saved views of the sidebar, in their order.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_saved_views(app: AppHandle) -> Result<Vec<SavedView>, String> {
     blocking(move || {
         let state = app.state::<AppState>();
@@ -591,7 +591,7 @@ pub async fn feeds_saved_views(app: AppHandle) -> Result<Vec<SavedView>, String>
 
 /// Sets the saved views; refused, nothing changed, for a blank name or one
 /// given twice.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_set_saved_views(app: AppHandle, views: Vec<SavedView>) -> Result<(), String> {
     blocking(move || {
         let state = app.state::<AppState>();
@@ -603,7 +603,7 @@ pub async fn feeds_set_saved_views(app: AppHandle, views: Vec<SavedView>) -> Res
 /// Sets the settings of the feeds; refused, nothing changed, with the
 /// message of the first interest that does not compile. The Search tab scores
 /// by them too.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_set_settings(app: AppHandle, settings: FeedSettings) -> Result<(), String> {
     blocking(move || {
         let kept = papers_feeds::FeedSettings {

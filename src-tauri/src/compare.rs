@@ -92,7 +92,7 @@ fn entries(state: &AppState, id: &str, text: &str) -> Result<(papers_rs::bib::En
 }
 
 /// The fields of the first entry of a text that differ from the paper of the library it is the same as.
-#[tauri::command]
+#[papers_guard::command]
 pub fn compare_entry(state: State<AppState>, id: String, text: String) -> Result<Comparison, String> {
     let (library, new, files) = entries(&state, &id, &text)?;
     Ok(Comparison {
@@ -104,7 +104,7 @@ pub fn compare_entry(state: State<AppState>, id: String, text: String) -> Result
 
 /// The text of the paper of the library with the values of the first entry of a text for the
 /// fields in `take`: what an edit of the paper writes.
-#[tauri::command]
+#[papers_guard::command]
 pub fn merge_entry(state: State<AppState>, id: String, text: String, take: Vec<String>) -> Result<String, String> {
     let (library, new, _) = entries(&state, &id, &text)?;
     Ok(merged(&library, &new, &take))

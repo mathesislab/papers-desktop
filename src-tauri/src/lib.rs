@@ -147,7 +147,7 @@ impl AppState {
 }
 
 /// The matches of a query; without one, the recent papers.
-#[tauri::command]
+#[papers_guard::command]
 fn search(state: State<AppState>, query: String) -> Found {
     let library = state.library.read().unwrap();
     if query.trim().is_empty() {
@@ -164,32 +164,32 @@ fn search(state: State<AppState>, query: String) -> Found {
 
 /// The rows of the table of the main window: all the items. Async: the
 /// linked files are looked for.
-#[tauri::command]
+#[papers_guard::command]
 async fn rows(app: AppHandle) -> Vec<Row> {
     app.state::<AppState>().library.read().unwrap().rows()
 }
 
 /// The ids of the items that match a query, newest first: all the items
 /// without one.
-#[tauri::command]
+#[papers_guard::command]
 fn matching(state: State<AppState>, query: String) -> Vec<String> {
     let matching = *state.matching.read().unwrap();
     state.library.read().unwrap().matching(&query, matching)
 }
 
-#[tauri::command]
+#[papers_guard::command]
 fn tags(state: State<AppState>) -> Vec<TagCount> {
     state.library.read().unwrap().tags()
 }
 
 /// The groups of items that may be the same paper.
-#[tauri::command]
+#[papers_guard::command]
 fn duplicates(state: State<AppState>) -> Vec<Vec<String>> {
     state.library.read().unwrap().duplicates()
 }
 
 /// The entries of a BibTeX text to add, and the items that are the same paper.
-#[tauri::command]
+#[papers_guard::command]
 fn incoming(state: State<AppState>, text: String) -> Result<Vec<Incoming>, String> {
     let library = state.library.read().unwrap();
     library.incoming(&text).map_err(|e| e.to_string())
@@ -197,7 +197,7 @@ fn incoming(state: State<AppState>, text: String) -> Result<Vec<Incoming>, Strin
 
 /// The ids of the items of a .bib file with these keys; the keys not there
 /// are left out.
-#[tauri::command]
+#[papers_guard::command]
 fn ids_of(state: State<AppState>, bib: PathBuf, keys: Vec<String>) -> Vec<String> {
     let library = state.library.read().unwrap();
     let item = |key: &String| library.find(&bib, key).map(|it| it.id.clone());
@@ -205,7 +205,7 @@ fn ids_of(state: State<AppState>, bib: PathBuf, keys: Vec<String>) -> Vec<String
 }
 
 /// The ids of the recent papers, the last first.
-#[tauri::command]
+#[papers_guard::command]
 fn recent(state: State<AppState>) -> Vec<String> {
     let library = state.library.read().unwrap();
     let hits = state.recent.hits(&library);
@@ -213,13 +213,13 @@ fn recent(state: State<AppState>) -> Vec<String> {
 }
 
 /// The papers with the date they came into the library, the newest first.
-#[tauri::command]
+#[papers_guard::command]
 fn added(state: State<AppState>) -> Vec<Dated> {
     state.added.dated(&state.library.read().unwrap())
 }
 
 /// A paper opened in the main window: one of the recent papers.
-#[tauri::command]
+#[papers_guard::command]
 fn opened(state: State<AppState>, id: String) -> Result<(), String> {
     state.recent.add(&state.item(&id)?);
     Ok(())
@@ -227,7 +227,7 @@ fn opened(state: State<AppState>, id: String) -> Result<(), String> {
 
 /// Write the BibTeX of papers to a .bib file of their own, e.g. the
 /// references of a manuscript; returns how many.
-#[tauri::command]
+#[papers_guard::command]
 fn export_bib(state: State<AppState>, ids: Vec<String>, path: PathBuf) -> Result<usize, String> {
     let text = state.library.read().unwrap().export(&ids);
     std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -235,31 +235,31 @@ fn export_bib(state: State<AppState>, ids: Vec<String>, path: PathBuf) -> Result
 }
 
 /// An item, for the details of the main window.
-#[tauri::command]
+#[papers_guard::command]
 fn item(state: State<AppState>, id: String) -> Result<Item, String> {
     state.item(&id)
 }
 
 /// The entries closest to a reference, pasted.
-#[tauri::command]
+#[papers_guard::command]
 fn closest(state: State<AppState>, reference: String) -> Found {
     let library = state.library.read().unwrap();
     library.closest(&reference, MAX_RESULTS)
 }
 
-#[tauri::command]
+#[papers_guard::command]
 fn status(state: State<AppState>) -> Status {
     state.status.read().unwrap().clone()
 }
 
-#[tauri::command]
+#[papers_guard::command]
 fn hide_panel(app: AppHandle) {
     hide(&app);
 }
 
 /// The panel's Enter: the PDF of an item where the settings say (`open_pdf`),
 /// else its web page.
-#[tauri::command]
+#[papers_guard::command]
 fn open(app: AppHandle, state: State<AppState>, id: String) -> Result<(), String> {
     let item = state.item(&id)?;
     match (item.files.first(), item.link()) {
@@ -275,7 +275,7 @@ fn open(app: AppHandle, state: State<AppState>, id: String) -> Result<(), String
 }
 
 /// The panel's ⌥Enter: the PDF of an item opened the other way than Enter's.
-#[tauri::command]
+#[papers_guard::command]
 fn open_other_way(app: AppHandle, state: State<AppState>, id: String) -> Result<(), String> {
     let item = state.item(&id)?;
     let file = item.files.first().ok_or_else(|| format!("{id}: no file"))?;
@@ -283,7 +283,7 @@ fn open_other_way(app: AppHandle, state: State<AppState>, id: String) -> Result<
 }
 
 /// Where the panel's Enter opens a PDF, which its ⌥Enter says the other way of.
-#[tauri::command]
+#[papers_guard::command]
 fn open_pdf_setting(state: State<AppState>) -> Result<OpenPdf, String> {
     Ok(Settings::load(&state.settings_path)?.open_pdf)
 }
@@ -303,7 +303,7 @@ fn open_pdf(app: &AppHandle, state: &AppState, item: &Item, file: &Path, with: O
     Ok(())
 }
 
-#[tauri::command]
+#[papers_guard::command]
 fn open_link(app: AppHandle, state: State<AppState>, id: String) -> Result<(), String> {
     let item = state.item(&id)?;
     let link = item.link().ok_or(format!("{id}: no DOI or URL"))?;
@@ -315,7 +315,7 @@ fn open_link(app: AppHandle, state: State<AppState>, id: String) -> Result<(), S
     Ok(())
 }
 
-#[tauri::command]
+#[papers_guard::command]
 fn reveal(app: AppHandle, state: State<AppState>, id: String) -> Result<(), String> {
     let item = state.item(&id)?;
     let file = item.files.first().ok_or(format!("{id}: no file"))?;
@@ -328,7 +328,7 @@ fn reveal(app: AppHandle, state: State<AppState>, id: String) -> Result<(), Stri
 }
 
 /// Copy a citation or the bibtex of an item; returns the text copied.
-#[tauri::command]
+#[papers_guard::command]
 fn copy(
     app: AppHandle,
     state: State<AppState>,
@@ -370,7 +370,7 @@ struct Opened {
 
 /// Open the PDFs of papers outside the app: in Preview (`preview`, macOS only), else in the
 /// default app of the system. A paper without a PDF is skipped, and counted.
-#[tauri::command]
+#[papers_guard::command]
 fn open_pdfs(app: AppHandle, state: State<AppState>, ids: Vec<String>, preview: bool) -> Result<Opened, String> {
     let with = (preview && cfg!(target_os = "macos")).then_some("Preview");
     let mut done = Opened { opened: 0, skipped: 0 };
@@ -406,7 +406,7 @@ fn cited(items: &[Item], format: Format, bibtex: impl Fn(&str) -> Option<String>
 }
 
 /// Copy the citations or the BibTeX of several items in one text; returns the text copied.
-#[tauri::command]
+#[papers_guard::command]
 fn copy_many(app: AppHandle, state: State<AppState>, ids: Vec<String>, format: Format) -> Result<String, String> {
     let items = ids.iter().map(|id| state.item(id)).collect::<Result<Vec<_>, _>>()?;
     let text = {
@@ -435,7 +435,7 @@ struct SettingsView {
     home: Option<PathBuf>,
 }
 
-#[tauri::command]
+#[papers_guard::command]
 fn get_settings(app: AppHandle, state: State<AppState>) -> Result<SettingsView, String> {
     Ok(SettingsView {
         settings: Settings::load(&state.settings_path)?,
@@ -448,7 +448,7 @@ fn get_settings(app: AppHandle, state: State<AppState>) -> Result<SettingsView, 
 
 /// Save the settings of the settings window, and apply them at once; refused,
 /// nothing saved, for a service of the Search tab that cannot be asked.
-#[tauri::command]
+#[papers_guard::command]
 fn save_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> Result<(), String> {
     papers_feeds::check_services(&settings.search_services)?;
     let old = Settings::load(&state.settings_path)?;
@@ -475,7 +475,7 @@ fn save_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> 
 
 /// A .bib file of the library put in the place of another (`to`: Locate…, one that could not be read), or
 /// taken out of the library (none: Remove); the other settings stay.
-#[tauri::command]
+#[papers_guard::command]
 fn replace_bib(app: AppHandle, state: State<AppState>, from: PathBuf, to: Option<PathBuf>) -> Result<(), String> {
     let mut settings = Settings::load(&state.settings_path)?;
     settings.bibtex = replaced(&settings.bibtex, &from, to.as_ref());
@@ -500,7 +500,7 @@ fn replaced(paths: &[PathBuf], from: &Path, to: Option<&PathBuf>) -> Vec<PathBuf
 }
 
 /// Pin tags to the keys 1–9 of the main window; the other settings stay.
-#[tauri::command]
+#[papers_guard::command]
 fn set_pinned_tags(state: State<AppState>, tags: Vec<Option<String>>) -> Result<(), String> {
     let mut settings = Settings::load(&state.settings_path)?;
     settings.elsewhere.pinned_tags = tags;
@@ -509,7 +509,7 @@ fn set_pinned_tags(state: State<AppState>, tags: Vec<Option<String>>) -> Result<
 
 /// The saved searches of the library tab, in the order of the sidebar; the
 /// other settings stay.
-#[tauri::command]
+#[papers_guard::command]
 fn set_saved_searches(state: State<AppState>, searches: Vec<SavedSearch>) -> Result<(), String> {
     let mut settings = Settings::load(&state.settings_path)?;
     settings.elsewhere.saved_searches = searches;
@@ -517,7 +517,7 @@ fn set_saved_searches(state: State<AppState>, searches: Vec<SavedSearch>) -> Res
 }
 
 /// Start the app at login, or not; returns whether it does.
-#[tauri::command]
+#[papers_guard::command]
 fn set_start_at_login(app: AppHandle, on: bool) -> Result<bool, String> {
     let launch = app.autolaunch();
     if on {
@@ -530,25 +530,25 @@ fn set_start_at_login(app: AppHandle, on: bool) -> Result<bool, String> {
 }
 
 /// Look for an update now.
-#[tauri::command]
+#[papers_guard::command]
 async fn check_update(app: AppHandle) -> Result<Option<Available>, String> {
     update::check(&app).await
 }
 
 /// The update found by the last look, if any.
-#[tauri::command]
+#[papers_guard::command]
 fn found_update(updates: State<Updates>) -> Option<Available> {
     updates.available()
 }
 
 /// The update installed just before this start, if any.
-#[tauri::command]
+#[papers_guard::command]
 fn installed_update(updates: State<Updates>) -> Option<Installed> {
     updates.installed()
 }
 
 /// The notes of a release, on GitHub.
-#[tauri::command]
+#[papers_guard::command]
 fn release_notes(app: AppHandle, version: String) -> Result<(), String> {
     app.opener()
         .open_url(format!("{REPO}/releases/tag/v{version}"), None::<&str>)
@@ -556,64 +556,64 @@ fn release_notes(app: AppHandle, version: String) -> Result<(), String> {
 }
 
 /// Install the update found, and restart.
-#[tauri::command]
+#[papers_guard::command]
 async fn install_update(app: AppHandle) -> Result<(), String> {
     update::install(&app).await
 }
 
 /// The settings window, from the panel (⌘,) and the main window; at a
 /// section (its id) if named.
-#[tauri::command]
+#[papers_guard::command]
 async fn open_settings(app: AppHandle, section: Option<String>) {
     settings_window(&app, section.as_deref());
 }
 
 /// The welcome window, from the File menu, the Library tab of the settings and the main window
 /// without a library; at a step if named ("new").
-#[tauri::command]
+#[papers_guard::command]
 async fn open_welcome(app: AppHandle, step: Option<String>) {
     welcome_window(&app, step.as_deref());
 }
 
 /// The main window, from the panel (⌘O).
-#[tauri::command]
+#[papers_guard::command]
 async fn open_library(app: AppHandle) {
     main_window::show(&app);
 }
 
 /// The Search tab of the main window, searching OpenAlex, from the panel
 /// (⌘⇧Enter).
-#[tauri::command]
+#[papers_guard::command]
 async fn search_openalex(app: AppHandle, query: String) {
     main_window::search_openalex(&app, &query);
 }
 
 /// The main window with a paper open in it, from the panel (⌘I).
-#[tauri::command]
+#[papers_guard::command]
 async fn open_paper(app: AppHandle, id: String) {
     main_window::open_paper(&app, &id);
 }
 
 /// The layout of the main window saved last.
-#[tauri::command]
+#[papers_guard::command]
 fn layout(state: State<AppState>) -> Option<Value> {
     state.layout.load()
 }
 
-#[tauri::command]
+#[papers_guard::command]
 fn save_layout(state: State<AppState>, layout: Value) {
     state.layout.save(&layout);
 }
 
 /// The feedback form, from the settings.
-#[tauri::command]
+#[papers_guard::command]
 fn send_feedback(app: AppHandle) -> Result<(), String> {
     feedback(&app)
 }
 
 /// Put a text of item `id` on the clipboard, with its HTML for a formatted
 /// paste: what the share menu of the preview copies, and the citations.
-#[tauri::command]
+#[papers_guard::command]
 fn copy_text(
     app: AppHandle,
     state: State<AppState>,
@@ -633,13 +633,13 @@ fn copy_text(
 }
 
 /// Forget the recent papers (from the settings).
-#[tauri::command]
+#[papers_guard::command]
 fn clear_recent(state: State<AppState>) {
     state.recent.clear();
 }
 
 /// The BibTeX of an item: formatted, or `raw` as written in its .bib file.
-#[tauri::command]
+#[papers_guard::command]
 fn bibtex(state: State<AppState>, id: String, raw: bool) -> Result<String, String> {
     let library = state.library.read().unwrap();
     let bibtex = if raw {
@@ -651,7 +651,7 @@ fn bibtex(state: State<AppState>, id: String, raw: bool) -> Result<String, Strin
 }
 
 /// The CSL-JSON of an item, for the citation processor of the panel.
-#[tauri::command]
+#[papers_guard::command]
 fn csl(state: State<AppState>, id: String) -> Result<Value, String> {
     let library = state.library.read().unwrap();
     let bibtex = library
@@ -661,7 +661,7 @@ fn csl(state: State<AppState>, id: String) -> Result<Value, String> {
 }
 
 /// The CSL style of the settings.
-#[tauri::command]
+#[papers_guard::command]
 fn citation_style(state: State<AppState>) -> Result<Style, String> {
     Style::load(&state.citation_style.read().unwrap())
 }
@@ -675,7 +675,7 @@ struct FileInfo {
 }
 
 /// The files of a paper, in their order: the first is its PDF.
-#[tauri::command]
+#[papers_guard::command]
 fn files_of(state: State<AppState>, id: String) -> Result<Vec<FileInfo>, String> {
     let item = state.item(&id)?;
     Ok((item.files.into_iter())
@@ -688,7 +688,7 @@ fn files_of(state: State<AppState>, id: String) -> Result<Vec<FileInfo>, String>
 
 /// The path of the first PDF of an item, for the PDFKit view (tauri-plugin-pdfkit); refused when it
 /// has none, or it is gone.
-#[tauri::command]
+#[papers_guard::command]
 fn pdf_path(state: State<AppState>, id: String) -> Result<PathBuf, String> {
     let item = state.item(&id)?;
     let file = (item.files.into_iter())
@@ -701,7 +701,7 @@ fn pdf_path(state: State<AppState>, id: String) -> Result<PathBuf, String> {
 }
 
 /// The first PDF of an item, for the preview.
-#[tauri::command]
+#[papers_guard::command]
 async fn pdf(app: AppHandle, id: String) -> Result<Response, String> {
     let item = app.state::<AppState>().item(&id)?;
     let file = item
@@ -717,7 +717,7 @@ async fn pdf(app: AppHandle, id: String) -> Result<Response, String> {
 }
 
 /// Widen the panel for the preview, or narrow it back, around its centre.
-#[tauri::command]
+#[papers_guard::command]
 fn set_preview(app: AppHandle, on: bool) -> Result<(), String> {
     app.state::<AppState>().preview.store(on, Ordering::SeqCst);
     resize_panel(&app)
@@ -1465,5 +1465,31 @@ mod tests {
         assert_eq!(cite(Format::Bibtex), "@article{a}\n\n@article{b}\n\n@article{c}");
         assert_eq!(cited(&items[..1], Format::Pandoc, bibtex).unwrap(), "[@a]");
         assert!(cited(&items, Format::Bibtex, |_| None).is_err());
+    }
+}
+
+#[cfg(test)]
+mod guarded {
+    /// Every command of the app is `papers_guard::command`: a panic in one is
+    /// its error, not the page left waiting or the app ended.
+    #[test]
+    fn every_command_is_guarded() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let unguarded = ["#[tauri", "::command"].concat();
+        let mut dirs = vec![root.join("src")];
+        while let Some(dir) = dirs.pop() {
+            for path in std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()) {
+                if path.is_dir() {
+                    dirs.push(path);
+                } else {
+                    let text = std::fs::read_to_string(&path).unwrap_or_default();
+                    assert!(
+                        !text.contains(&unguarded),
+                        "{}: a command not guarded: #[papers_guard::command]",
+                        path.display()
+                    );
+                }
+            }
+        }
     }
 }

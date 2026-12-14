@@ -91,6 +91,13 @@ pub enum ErrorKind {
     Failed,
 }
 
+/// An internal error of a command (its panic, papers-guard).
+impl From<String> for WriteError {
+    fn from(message: String) -> WriteError {
+        WriteError::failed(message)
+    }
+}
+
 impl WriteError {
     pub(crate) fn failed(message: impl Into<String>) -> WriteError {
         WriteError {
@@ -548,7 +555,7 @@ pub(crate) async fn write<T: Send + 'static>(
 }
 
 /// The writer of each .bib file of the library, the main library's marked.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn writers(app: AppHandle) -> Vec<Writer> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
@@ -563,7 +570,7 @@ pub async fn writers(app: AppHandle) -> Vec<Writer> {
 }
 
 /// Add tags to items, and remove tags from them.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn set_tags(
     app: AppHandle,
     ids: Vec<String>,
@@ -574,20 +581,20 @@ pub async fn set_tags(
 }
 
 /// Rename a tag in the whole library.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn rename_tag(app: AppHandle, old: String, new: String) -> Result<(), WriteError> {
     write(app, move |state| rename(state, &old, &new)).await
 }
 
 /// Replace the BibTeX of an entry; its key, tags and files stay.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn replace_entry(app: AppHandle, id: String, text: String) -> Result<(), WriteError> {
     write(app, move |state| replace(state, &id, &text)).await
 }
 
 /// Add the entries of pasted BibTeX to a .bib file; returns their keys,
 /// added and existing.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn add_bibtex(
     app: AppHandle,
     bib: PathBuf,
@@ -600,7 +607,7 @@ pub async fn add_bibtex(
 /// Add a PDF to a paper of the library, with the changes of `text` to its entry first, if any
 /// (the entry as edited: its key, tags and files stay); with `replace` (a link of it, to a file
 /// that is gone), in its place.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn attach_pdf(
     app: AppHandle,
     id: String,
@@ -615,7 +622,7 @@ pub async fn attach_pdf(
 /// Files added to a paper, after those it has, or with `replace` (a link of it, to a file that is
 /// gone) in its place: placed as `mode` says (none: the library's setting; a plain .bib links them
 /// where they are).
-#[tauri::command]
+#[papers_guard::command]
 pub async fn attach_files(
     app: AppHandle,
     id: String,
@@ -629,13 +636,13 @@ pub async fn attach_files(
 /// The links of a paper set: `files`, of those it has, in this order, the others unlinked (the
 /// files kept), but those of `delete`, deleted when no other entry links to them: kept in a papers
 /// library's history, which undo brings back; a plain .bib's to the trash.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn set_files(app: AppHandle, id: String, files: Vec<PathBuf>, delete: Vec<PathBuf>) -> Result<(), WriteError> {
     write(app, move |state| set_links(state, &id, &files, &delete)).await
 }
 
 /// What a PDF added to a paper of a .bib file is done with by default (see `default_files`).
-#[tauri::command]
+#[papers_guard::command]
 pub async fn default_files_mode(app: AppHandle, bib: PathBuf) -> Result<Option<FilesMode>, WriteError> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
@@ -647,7 +654,7 @@ pub async fn default_files_mode(app: AppHandle, bib: PathBuf) -> Result<Option<F
 
 /// The key the library gives a new entry (what `--update-key` makes of it when adding): its key
 /// template, papers' default for a plain .bib; a key that the .bib has already gets a letter.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn library_key(app: AppHandle, bib: PathBuf, text: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
@@ -722,14 +729,14 @@ impl OnDuplicate {
 /// Remove entries from the library. Their files stay, except the `files` to delete (of the
 /// entries; a file another entry links to stays too): in a papers library papers keeps them in
 /// its history (undo brings them back), in a plain .bib they go to the trash of the system.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn remove_entries(app: AppHandle, ids: Vec<String>, files: Vec<PathBuf>) -> Result<(), WriteError> {
     write(app, move |state| remove(state, &ids, &files)).await
 }
 
 /// Copy entries to another .bib file of the library, or with `remove` move them: the entries
 /// are added to it by its writer, with their files (see `transfer`).
-#[tauri::command]
+#[papers_guard::command]
 pub async fn transfer_entries(
     app: AppHandle,
     ids: Vec<String>,
@@ -741,13 +748,13 @@ pub async fn transfer_entries(
 
 /// Undo the last change of a .bib file: with papers in a papers library,
 /// else the last change the app wrote to it.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn undo(app: AppHandle, bib: PathBuf) -> Result<(), WriteError> {
     write(app, move |state| step(state, &bib, true)).await
 }
 
 /// Redo the last change undone of a .bib file.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn redo(app: AppHandle, bib: PathBuf) -> Result<(), WriteError> {
     write(app, move |state| step(state, &bib, false)).await
 }

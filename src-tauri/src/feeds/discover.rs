@@ -40,14 +40,14 @@ fn library_journals(library: &Library) -> Vec<papers_feeds::LibraryJournal> {
     papers_feeds::library_journals(fields.iter().map(|(j, issn)| (j.as_str(), issn.as_deref())))
 }
 
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_suggested() -> Vec<Suggested> {
     papers_feeds::suggested()
 }
 
 /// The journals of the library's papers, each with what follows it as far
 /// as known, at once: those to look up are pending.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_library_suggested(app: AppHandle) -> Result<Vec<LibraryJournal>, String> {
     blocking(move || {
         let state = app.state::<AppState>();
@@ -68,7 +68,7 @@ pub async fn feeds_library_suggested(app: AppHandle) -> Result<Vec<LibraryJourna
 
 /// The journals OpenAlex finds for a text, the best first, 10 at most.
 /// The kind of the feed at an address, guessed from its items and its title (the Subscribe sheet).
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_guess_kind(app: AppHandle, url: String) -> Result<papers_feeds::Guess, String> {
     blocking(move || {
         let requests = app.state::<AppState>().requests()?;
@@ -77,7 +77,7 @@ pub async fn feeds_guess_kind(app: AppHandle, url: String) -> Result<papers_feed
     .await
 }
 
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_search_journals(app: AppHandle, text: String) -> Result<Vec<Journal>, String> {
     blocking(move || {
         let requests = app.state::<AppState>().requests()?;
@@ -89,7 +89,7 @@ pub async fn feeds_search_journals(app: AppHandle, text: String) -> Result<Vec<J
 /// The feed a journal's site links to, read to tell it is the journal's:
 /// its home page (OpenAlex's, else looked up by its ISSN) read with the page
 /// user agent, its feeds as the subscription will be fetched.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_journal_feed(app: AppHandle, journal: Journal) -> Result<JournalSite, String> {
     blocking(move || {
         let state = app.state::<AppState>();
@@ -111,7 +111,7 @@ pub async fn feeds_journal_feed(app: AppHandle, journal: Journal) -> Result<Jour
 
 /// What follows a journal of the library, looked up in OpenAlex by its name
 /// (once: what it answers is kept).
-#[tauri::command]
+#[papers_guard::command]
 pub async fn feeds_lookup_journal(app: AppHandle, title: String) -> Result<Follow, String> {
     blocking(move || {
         let state = app.state::<AppState>();

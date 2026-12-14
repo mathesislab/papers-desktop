@@ -93,7 +93,7 @@ async fn change<T: Send + 'static>(
 /// Make a papers library in `folder` (created if missing), its .bib named `bib` (`.bib` added if
 /// missing), its PDFs where `files` says; refused if the folder has a library, or the .bib, already.
 /// The .bib joins the library; returns it.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn library_create(
     app: AppHandle,
     folder: PathBuf,
@@ -107,7 +107,7 @@ pub async fn library_create(
 }
 
 /// Bring the papers library of `folder` into the library: its .bib, which is returned.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn library_open(app: AppHandle, folder: PathBuf) -> Result<PathBuf, String> {
     change(app, move |settings, machine| {
         open(settings, machine, &folder)
@@ -117,7 +117,7 @@ pub async fn library_open(app: AppHandle, folder: PathBuf) -> Result<PathBuf, St
 
 /// Add the entries of `file` (BibTeX, RIS, CSL-JSON) to the .bib file `bib` of the library (see
 /// `import`).
-#[tauri::command]
+#[papers_guard::command]
 pub async fn library_import(
     app: AppHandle,
     bib: PathBuf,
@@ -129,7 +129,7 @@ pub async fn library_import(
 }
 
 /// Where a new library goes, and the main library, for the welcome window.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn library_defaults(app: AppHandle) -> Result<LibraryDefaults, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();

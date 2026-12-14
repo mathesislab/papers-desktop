@@ -380,7 +380,7 @@ pub struct DownloadsView {
 
 /// The PDFs of the folder, with those in the library marked. Async: the folder and the files are
 /// read.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn downloads_list(state: State<'_, AppState>) -> Result<DownloadsView, String> {
     let settings = Settings::load(&state.settings_path)?;
     let folder = settings.downloads_dir();
@@ -429,7 +429,7 @@ pub async fn downloads_list(state: State<'_, AppState>) -> Result<DownloadsView,
 }
 
 /// Show or hide the panel; the other settings stay.
-#[tauri::command]
+#[papers_guard::command]
 pub fn set_downloads_panel(
     app: AppHandle,
     state: State<AppState>,
@@ -439,7 +439,7 @@ pub fn set_downloads_panel(
 }
 
 /// The folder of the panel; the other settings stay.
-#[tauri::command]
+#[papers_guard::command]
 pub fn set_downloads_folder(
     app: AppHandle,
     state: State<AppState>,
@@ -461,7 +461,7 @@ fn change(
 }
 
 /// The folder, in the file manager.
-#[tauri::command]
+#[papers_guard::command]
 pub fn open_downloads(app: AppHandle, state: State<AppState>) -> Result<(), String> {
     let folder = Settings::load(&state.settings_path)?.downloads_dir();
     app.opener()

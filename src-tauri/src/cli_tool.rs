@@ -60,6 +60,13 @@ pub struct Failure {
     pub message: String,
 }
 
+/// An internal error of a command (its panic, papers-guard).
+impl From<String> for Failure {
+    fn from(message: String) -> Failure {
+        Failure::new(FailureKind::Failed, message)
+    }
+}
+
 impl Failure {
     fn new(kind: FailureKind, message: impl Into<String>) -> Failure {
         Failure {
@@ -245,17 +252,17 @@ pub fn current_status() -> Status {
     status(default_dir().as_deref(), binary.as_deref())
 }
 
-#[tauri::command]
+#[papers_guard::command]
 pub fn cli_status() -> Status {
     current_status()
 }
 
-#[tauri::command]
+#[papers_guard::command]
 pub async fn install_cli(app: tauri::AppHandle) -> Result<Status, Failure> {
     run(&app, install_here).await
 }
 
-#[tauri::command]
+#[papers_guard::command]
 pub async fn uninstall_cli(app: tauri::AppHandle) -> Result<Status, Failure> {
     run(&app, uninstall_here).await
 }
@@ -436,7 +443,7 @@ fn current_advice() -> Result<PathAdvice, Failure> {
 
 /// Whether `~/.local/bin` is in the PATH of the user's shell: it starts the
 /// shell, so off the thread of the page.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn cli_path() -> Result<PathAdvice, Failure> {
     tauri::async_runtime::spawn_blocking(current_advice)
         .await
@@ -445,7 +452,7 @@ pub async fn cli_path() -> Result<PathAdvice, Failure> {
 
 /// The button of the settings: the block into the startup file, then the
 /// advice again.
-#[tauri::command]
+#[papers_guard::command]
 pub async fn add_cli_path() -> Result<PathAdvice, Failure> {
     tauri::async_runtime::spawn_blocking(|| {
         add_to_rc(&home()?, shell_of_user(), cfg!(target_os = "macos"))?;
